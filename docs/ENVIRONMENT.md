@@ -154,6 +154,10 @@ request only, never stores it, and masks it out of every error it logs or return
 API only (never Bedrock, a base URL or another provider), with `CHAT_MODEL` if that is set for
 `CHAT_PROVIDER=anthropic`, else Sonnet 5.5.
 
+Where the assistant is on, the patient page also shows a **Summarize** button that puts a fixed prompt
+(`lib/summarize-prompt.ts`) to it in a new conversation; it has no setting of its own, so turning the
+assistant off removes it. What it sends is described in `DATA-BOUNDARY.md`, "Known limits".
+
 Bedrock reads AWS credentials through the standard chain, re-read on every request, so a
 refreshed credentials file needs no restart. The internal instance
 (cbiolab.cbioportal.aws.mskcc.org) relies on that: it uses Bedrock with the credentials file the
