@@ -13,7 +13,7 @@ process.env.CLICKHOUSE_LABEL = "Main warehouse";
 process.env.PEER_LABEL = "env peer";
 process.env.LOOPBACK_PEER_URL = "http://env.invalid/api/federation/v1";
 process.env.LOOPBACK_PEER_TOKEN = "s".repeat(40);
-for (const k of ["CLICKHOUSE2_URL", "FEDERATION_PEERS", "STUDY_DENY", "VERCEL_ENV", "DATABASE_URL", "SUPABASE_DB_URL", "AGGREGATE_ONLY_STUDIES"]) delete process.env[k];
+for (const k of ["CLICKHOUSE2_URL", "FEDERATION_PEERS", "STUDY_DENY", "STUDY_ALLOW", "VERCEL_ENV", "DATABASE_URL", "SUPABASE_DB_URL", "AGGREGATE_ONLY_STUDIES"]) delete process.env[k];
 
 const { setDatabaseForTests } = await import("../lib/db.ts");
 const settings = await import("../lib/settings.ts");
@@ -71,6 +71,7 @@ describe("the settings /admin offers", () => {
       ["AGGREGATE_ONLY_INSTANCES", "a, c", /'c' is not a connection id/],
       ["AGGREGATE_ONLY_STUDIES", "ok_study bad;study", /'bad;study' is not a study id/],
       ["STUDY_DENY", "x".repeat(121), /is not a study id/],
+      ["STUDY_ALLOW", "mskimpact bad;study", /'bad;study' is not a study id/],
       ["FEDERATION_ACCEPT_PATIENT_LEVEL", "s:everything", /everything/],
       ["FEDERATION_DISCLOSE_PATIENTS", "s:everything", /everything/],
     ];
@@ -81,6 +82,7 @@ describe("the settings /admin offers", () => {
       ["LOOPBACK_PEER", " b "], ["LOOPBACK_PEER", ""],
       ["FEDERATION_HIDE_SQL", "1"], ["FEDERATION_HIDE_SQL", ""],
       ["AGGREGATE_ONLY_INSTANCES", "a,b"], ["AGGREGATE_ONLY_STUDIES", "luad_tcga brca-1.2"], ["STUDY_DENY", ""],
+      ["STUDY_ALLOW", "mskimpact,msktarget"], ["STUDY_ALLOW", ""],
       ["FEDERATION_ACCEPT_PATIENT_LEVEL", "*:timeline"],
     ];
     for (const [name, v] of accepted) assert.doesNotThrow(() => check(name, v), name + "=" + v);

@@ -105,6 +105,11 @@ export const SETTINGS: readonly SettingSpec[] = [
     check: (v) => { for (const id of list(v)) if (!/^[A-Za-z0-9._-]{1,120}$/.test(id)) throw new Error("'" + id.slice(0, 80) + "' is not a study id"); },
   },
   {
+    name: "STUDY_ALLOW", group: "access", editable: true,
+    help: "when set, only these study ids are routed; every other study is unreachable from every surface",
+    check: (v) => { for (const id of list(v)) if (!/^[A-Za-z0-9._-]{1,120}$/.test(id)) throw new Error("'" + id.slice(0, 80) + "' is not a study id"); },
+  },
+  {
     name: "STUDY_DENY", group: "access", editable: true,
     help: "study ids never routed, so unreachable from every surface",
     check: (v) => { for (const id of list(v)) if (!/^[A-Za-z0-9._-]{1,120}$/.test(id)) throw new Error("'" + id.slice(0, 80) + "' is not a study id"); },
