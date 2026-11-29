@@ -238,9 +238,12 @@ export interface PairCounts {
  * demo, so those are excluded — and excluded at the ROUTING layer, so no
  * surface can reach them: not the study picker, not a hand-written ?doc= link,
  * not a federation call. Override with STUDY_ALLOW_RESTRICTED=1 in a deployment
- * entitled to the data; add ids to STUDY_DENY to exclude more.
+ * entitled to the data; add ids to STUDY_DENY to exclude more. STUDY_ALLOW, when set, routes only
+ * the studies it lists; a listed study is still subject to STUDY_DENY and the restricted-name rule.
  */
 export function isRestrictedStudy(id: string, name = ""): boolean {
+  const allow = (setting("STUDY_ALLOW") || "").split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+  if (allow.length && !allow.includes(id)) return true;
   const extra = (setting("STUDY_DENY") || "").split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
   if (extra.includes(id)) return true;
   if (setting("STUDY_ALLOW_RESTRICTED") === "1") return false;
