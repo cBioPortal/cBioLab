@@ -65,7 +65,11 @@ peer_db() {
 # matplotlib, so a venv without the plot extra would turn that page's "not present" note into a traceback
 python_venv() {
   phase "python venv"
-  [ -d python/.venv ] || python3 -m venv python/.venv
+  # where the system Python has no ensurepip (Debian/Ubuntu without python3-venv), uv builds it,
+  # seeded with the pip the install below uses
+  if [ ! -d python/.venv ]; then
+    python3 -m venv python/.venv 2>/dev/null || { rm -rf python/.venv; uv venv --seed -q --python python3 python/.venv; }
+  fi
   python/.venv/bin/pip install -q -e 'python[plot,dev]'
 }
 
@@ -140,7 +144,7 @@ warehouse_checks() (
   phase "hotspot drivers"           && npm run check:hotspot-drivers 2>&1 | summary grep -E "^FAIL|hotspot driver checks passed|FAILED"
   phase "Results tabs' OQL"         && npm run check:results-oql 2>&1 | summary grep -E "^FAIL|results OQL checks passed|FAILED"
   phase "study view density"         && npm run check:density 2>&1 | summary grep -E "^FAIL|all passed|failure"
-  phase "study view case lists"      && npm run check:case-lists 2>&1 | summary grep -E "^FAIL|all passed|failure"
+  phase "study view case lists"      && npm run check:case-lists 2>&1 | summary grep -E "^FAIL|all case-list checks passed|FAILED"
   phase "study view conflicting levels" && npm run check:conflicting-levels 2>&1 | summary grep -E "^FAIL|all conflicting-level checks passed|FAILED"
   phase "study view chart freq"      && npm run check:chart-freq 2>&1 | summary grep -E "^FAIL|all passed|failure"
   phase "study view gene panels"     && npm run check:gene-panels 2>&1 | summary grep -E "^FAIL|all .*passed|failure"
