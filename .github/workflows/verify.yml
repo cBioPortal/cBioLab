@@ -230,6 +230,26 @@ jobs:
       - name: Gate, e2e lane (peer database, build, browser suite, federation)
         run: scripts/gate.sh e2e
 
+      # the logs carry the warehouse's error messages, which name its database and tables; an
+      # artifact of a public repository is public, and Actions masks secrets only in the job's own log
+      - name: Redact the warehouse's names from the e2e servers' logs
+        if: always()
+        env:
+          CLICKHOUSE_URL: ${{ secrets.CLICKHOUSE_URL }}
+          CLICKHOUSE_USER: ${{ secrets.CLICKHOUSE_USER }}
+          CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
+          CLICKHOUSE_DB: ${{ secrets.CLICKHOUSE_DB }}
+        run: |
+          host=${CLICKHOUSE_URL#*://}; host=${host%%[:/]*}
+          for f in /tmp/gate-server-*.log; do
+            [ -f "$f" ] || continue
+            s=$(<"$f")
+            for k in CLICKHOUSE_URL host CLICKHOUSE_PASSWORD CLICKHOUSE_USER CLICKHOUSE_DB; do
+              v=${!k}; [ -n "$v" ] && s=${s//"$v"/"<$k>"}
+            done
+            printf '%s\n' "$s" > "$f"
+          done
+
       - name: Keep the e2e servers' logs
         if: always()
         uses: actions/upload-artifact@v4

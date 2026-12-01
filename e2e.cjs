@@ -30,8 +30,12 @@ async function main() {
   const { decodeUrlJson } = await import("./lib/url-json.ts");
   const browser = await launch();
   const results = [];
-  const ok = (name, cond, extra) =>
-    results.push((cond ? "PASS " : "FAIL ") + name + (extra ? "  [" + extra + "]" : ""));
+  // each result is printed as it is recorded, so a run that hangs shows the last check that finished
+  const ok = (name, cond, extra) => {
+    const line = (cond ? "PASS " : "FAIL ") + name + (extra ? "  [" + extra + "]" : "");
+    results.push(line);
+    console.log(line);
+  };
 
   // Saved cohorts and analyses need a sign-in (lib/auth.ts). scripts/gate.sh turns on its server's
   // development sign-in and passes the email to sign in as here; signed out, the store must refuse.
@@ -108,11 +112,13 @@ async function main() {
   if (want("lab-races")) await require("./e2e-lab-races.cjs").labRaces(browser, ok, BASE);
   // the Saved tab's lists: loading, failed and empty said apart; a re-save updates (e2e-saved.cjs)
   if (LOGIN && want("saved")) await require("./e2e-saved.cjs").savedLists(browser, ok, BASE, LOGIN);
-  if (results.length === 0) results.push("FAIL E2E_ONLY named no area that ran  [" + [...only].join(",") + "]");
+  if (results.length === 0) ok("E2E_ONLY named no area that ran", false, [...only].join(","));
 
   await browser.close();
 
-  console.log(results.join("\n"));
+  const failed = results.filter(r => r.startsWith("FAIL"));
+  console.log("\n" + (results.length - failed.length) + " of " + results.length + " e2e checks passed" +
+    (failed.length ? "; failed:\n" + failed.join("\n") : ""));
   process.exit(results.some(r => r.startsWith("FAIL")) ? 1 : 0);
 }
 main().catch(e => { console.error("FATAL", e); process.exit(2); });
