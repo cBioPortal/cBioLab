@@ -144,6 +144,15 @@ see the security notes below.
 | `CHAT_MODEL` | Claude Sonnet 5.5 under the provider's id | the model |
 | `CHAT_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `CHAT_ON_DEPLOYMENT` | — | `1`: also on a built deployment (never on Vercel), for signed-in users only |
+| `CHAT_USER_KEY` | on | `0`: refuse a reader's own Anthropic key (below) |
+
+A reader can also paste their own Anthropic API key (the key button in the sidebar). It works on every
+deployment, Vercel included, with no sign-in and whether or not the deployment has a model of its own:
+it spends the reader's account, none of ours. The browser keeps it in `localStorage` until removed and
+sends it as the `X-Anthropic-Key` header of each `/api/chat` request; the server uses it for that
+request only, never stores or logs it, and masks it out of any error it returns. It reaches Anthropic's
+API only (never Bedrock, a base URL or another provider), with `CHAT_MODEL` if that is set for
+`CHAT_PROVIDER=anthropic`, else Sonnet 5.5.
 
 Bedrock reads AWS credentials through the standard chain, re-read on every request, so a
 refreshed credentials file needs no restart. The internal instance

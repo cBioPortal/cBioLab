@@ -8,11 +8,14 @@
 // document; it holds no tool of its own.
 //
 // GET says whether this deployment has chat (lib/chat-model.ts: a dev server, or a deployment that
-// opts in off Vercel) and whether this browser must sign in first, as a deployment requires.
+// opts in off Vercel), whether this browser must sign in first, as a deployment requires, and
+// whether a reader may bring their own Anthropic key (X-Anthropic-Key), which needs no sign-in and
+// works on any deployment because it spends their account. The key is used for the one request:
+// never stored, never logged, and masked out of any error sent back.
 import { convertToModelMessages, jsonSchema, streamText, tool, type ToolSet, type UIMessage } from "ai";
 import { z } from "zod";
 import { connection } from "next/server";
-import { chatConfig, chatModel, chatProviderOptions, type ChatConfig } from "../../../lib/chat-model.ts";
+import { chatConfig, chatModel, chatProviderOptions, ownKeyConfig, ownKeyOf, withoutKey, type ChatConfig } from "../../../lib/chat-model.ts";
 import { AccessError, loginEnabled, requirePrincipal, userFor } from "../../../lib/auth.ts";
 
 export const maxDuration = 300;
@@ -46,20 +49,27 @@ function config(): ChatConfig | null {
 
 export async function GET(req: Request) {
   await connection();
-  let c = null;
+  let c = null, own = null;
   try { c = config(); } catch { /* reported by POST */ }
+  try { own = ownKeyConfig(); } catch { /* reported by POST */ }
   return Response.json({ enabled: !!c, provider: c?.provider ?? null, model: c?.model ?? null,
-    signInRequired: !!c?.signIn && !userFor(req) });
+    signInRequired: !!c?.signIn && !userFor(req), ownKeyModel: own?.model ?? null });
 }
 
 export async function POST(req: Request) {
-  let c;
+  let c, apiKey: string | null = null;
   try {
-    c = config();
-    if (!c) return Response.json({ error: "this deployment has no chat" }, { status: 404 });
+    apiKey = ownKeyOf(req.headers);
+  } catch (e) {
+    return Response.json({ error: String((e as Error)?.message || e) }, { status: 400 });
+  }
+  try {
+    // a reader's own key spends their account, so it needs neither the deployment's chat nor a sign-in
+    c = apiKey ? ownKeyConfig() : config();
+    if (!c) return Response.json({ error: apiKey ? "this deployment does not accept an API key from a reader" : "this deployment has no chat" }, { status: 404 });
     if (c.signIn) requirePrincipal(req, "use the assistant");
   } catch (e) {
-    return Response.json({ error: String((e as Error)?.message || e) }, { status: e instanceof AccessError ? e.status : 500 });
+    return Response.json({ error: withoutKey(String((e as Error)?.message || e), apiKey) }, { status: e instanceof AccessError ? e.status : 500 });
   }
 
   let body;
@@ -76,7 +86,7 @@ export async function POST(req: Request) {
   for (const t of body.tools) tools[t.name] = tool({ description: t.description, inputSchema: jsonSchema(t.input) });
 
   const result = streamText({
-    model: chatModel(c),
+    model: chatModel(c, apiKey),
     system: instructions(body.page, body.tools.map((t) => t.name)),
     messages: await convertToModelMessages(body.messages as unknown as UIMessage[], { ignoreIncompleteToolCalls: true }),
     tools,
@@ -86,6 +96,6 @@ export async function POST(req: Request) {
   });
   return result.toUIMessageStreamResponse({
     sendReasoning: true,
-    onError: (e) => String((e as Error)?.message || e)
+    onError: (e) => withoutKey(String((e as Error)?.message || e), apiKey)
   });
 }
