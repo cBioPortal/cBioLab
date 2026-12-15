@@ -339,6 +339,39 @@ async function portal({ browser, ok, BASE }) {
     ok("portal open in cBioPortal: no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
     await ctx.close();
   }
+  // the page's assistant tools (app/portal/agent-tools.ts): the same tools an agent calls, called
+  // as window.cohortLab.call does — what the page holds, a tab opened, a tab's numbers from the
+  // engine, and a tab that is not there refused with what there is
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", e => errors.push("pageerror: " + e.message));
+    const call = (name, args) => page.evaluate(async ([n, a]) => {
+      try { return { value: await window.cohortLab.call(n, a) }; } catch (e) { return { error: String(e.message || e) }; }
+    }, [name, args || {}]);
+    try {
+      await page.goto(BASE + "/portal/results?study=brca_tcga&genes=" + encodeURIComponent("KRAS\nTP53: MUT"), { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(async () => !!window.cohortLab?.call && (await window.cohortLab.call("portal_get_page")).ready === true, null, { timeout: 240000, polling: 1000 });
+      const got = (await call("portal_get_page")).value;
+      const titles = (got.tabs || []).map((t) => t.title);
+      const opened = await call("portal_open_tab", { tab: "Mutations" });
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "Mutations", null, { timeout: 60000 });
+      const results = await call("portal_get_tab_results", { tab: "Mutations" });
+      const subless = await call("portal_get_tab_results", { tab: "Mutations › Nonsense" });
+      const nope = await call("portal_open_tab", { tab: "No such tab" });
+      const notString = await call("portal_get_tab_results", { tab: 7 });
+      ok("portal: the page's assistant tools list its tabs, open one, read its numbers from the engine, and refuse what is not there",
+        got.page === "query results" && titles.includes("Mutations") && /Opened "Mutations"/.test(opened.value || "")
+          && /^Tab "Mutations"/.test(results.value || "") && /has no sub-tabs/.test(subless.error || "")
+          && /the tabs are: /.test(nope.error || "") && /got 7/.test(notString.error || ""),
+        titles.join(" | ") + " — " + String(results.value || results.error).slice(0, 120).replace(/\s+/g, " ") + " — " + (subless.error || "").slice(0, 80));
+    } catch (e) {
+      ok("portal: the page's assistant tools", false, String(e.message).split("\n")[0].slice(0, 200));
+    }
+    ok("portal assistant tools: no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+    await ctx.close();
+  }
 }
 
 module.exports = { portal };
