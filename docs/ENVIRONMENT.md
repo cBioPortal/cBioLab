@@ -15,7 +15,7 @@ optional.
 | `CLICKHOUSE_URL` | — | the warehouse, `https://<host>:8443` |
 | `CLICKHOUSE_USER` | — | a read-only user scoped to the database below |
 | `CLICKHOUSE_PASSWORD` | — | |
-| `CLICKHOUSE_DB` | — | the cBioPortal database, e.g. `cbioportal_public_librechat_blue` |
+| `CLICKHOUSE_DB` | — | the cBioPortal database, e.g. `cbioportal_public_blue`. It needs the full schema, `clinical_event` included: against a copy without that table (`cbioportal_public_librechat_blue` is one) the study list comes back empty, because its query fails and `/api/studies` serves what answered |
 | `CLICKHOUSE_LABEL` | `primary` | the name of this database in the UI (the study picker, a view's sources) |
 | `STUDY_ID` | `msk_chord_2024` | the study a document without one, and the legacy single-study endpoints, use |
 | `PORTAL_URL` | `https://www.cbioportal.org` | the cBioPortal that study and patient links open, and the portal pages' "Open in cBioPortal" button (`lib/legacy-link.ts`): it is taken to serve the primary connection's studies, so the button is enabled only for those |
