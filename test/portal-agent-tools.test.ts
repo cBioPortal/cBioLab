@@ -3,7 +3,7 @@
 // in the browser.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { portalTools, resolveTab, type PortalBridge } from "../app/portal/agent-tools.ts";
+import { portalTools, readAnalysis, resolveTab, type PortalBridge } from "../app/portal/agent-tools.ts";
 import type { PageLayout } from "../app/portal/page-doc.ts";
 
 const layout: PageLayout = {
@@ -31,6 +31,20 @@ describe("a portal page's assistant tools", () => {
   test("an unknown tab or sub-tab is refused, listing what there is", () => {
     assert.throws(() => resolveTab(layout, "Nope", ""), /the tabs are: Summary, Clinical Data, Trials/);
     assert.throws(() => resolveTab(layout, "Clinical Data › Nope", ""), /sub-tabs are: Patient, Samples/);
+  });
+  test("a sub-tab named on a tab that has none is refused, not dropped", () => {
+    assert.throws(() => resolveTab(layout, "Summary › Mutations", ""), /"Summary" has no sub-tabs.*"Mutations"/);
+    assert.throws(() => resolveTab(layout, "Trials › X", ""), /"Trials" has no sub-tabs/);
+  });
+  test("an analysis response that is not a result throws what went wrong", async () => {
+    const res = (body: string, status: number) => new Response(body, { status });
+    await assert.rejects(readAnalysis(res("<html>Bad Gateway</html>", 502)), /HTTP 502\): <html>Bad Gateway/);
+    await assert.rejects(readAnalysis(res(JSON.stringify({ error: "unknown study x" }), 400)), /HTTP 400\): unknown study x/);
+    await assert.rejects(readAnalysis(res(JSON.stringify({ message: "rate limited" }), 429)), /HTTP 429\): rate limited/);
+    await assert.rejects(readAnalysis(res("", 500)), /HTTP 500\)$/);
+    await assert.rejects(readAnalysis(res("<html>ok?</html>", 200)), /not JSON/);
+    await assert.rejects(readAnalysis(res(JSON.stringify({ error: "refused" }), 200)), /refused/);
+    assert.deepEqual(await readAnalysis(res(JSON.stringify({ cohorts: {}, views: [] }), 200)), { cohorts: {}, views: [] });
   });
   test("before the page is laid out, tools say so instead of failing", async () => {
     const bridge: PortalBridge = { page: "patient", subject: { study: "s" }, doc: null, layout: null, open: "", openTab: () => {} };
