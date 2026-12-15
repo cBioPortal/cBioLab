@@ -5,6 +5,7 @@ import { studyRouting, carriesPatientIds, instanceForStudy } from "../../../lib/
 import { peerForStudy, remoteFacets } from "../../../lib/federation-remote.ts";
 import { TREATMENT_EVENT } from "../../../lib/treatment-tables.ts";
 import { mergeExplore } from "../../../lib/explore.ts";
+import { withholdExplore } from "../../../lib/explore-withhold.ts";
 import { PRIMARY, withChContext, ensureChContext, withoutFailedQueries } from "../../../lib/ch.ts";
 import { pack, throughCache, cacheVersion, resultEntry } from "../../../lib/next-cache.ts";
 import { studyProfilesMany, resolveStudy } from "../../../lib/analysis.ts";
@@ -156,5 +157,6 @@ async function exploreFor(body: any) {
     oncokbPin: pin, profilesByStudy, connByStudy, catalog: profileCatalog });
   const assayFreqTables = freq.tables;
   const result = remoteParts.length ? mergeExplore([localResult, ...remoteParts]) : localResult;
-  return { ...result, profileCatalog, ...(assayFacets ? { assayFacets } : {}), ...(assayFreqTables.length ? { assayFreqTables } : {}), ...(freq.notShown.length ? { assayFreqTablesNotShown: freq.notShown } : {}), ...mt, ...vt, ...tx(treatments) };
+  const answer = { ...result, profileCatalog, ...(assayFacets ? { assayFacets } : {}), ...(assayFreqTables.length ? { assayFreqTables } : {}), ...(freq.notShown.length ? { assayFreqTablesNotShown: freq.notShown } : {}), ...mt, ...vt, ...tx(treatments) };
+  return withholdExplore(answer, local.map((s) => ({ study: s, db: (connByStudy.get(s) || PRIMARY).db })));
 }
