@@ -90,6 +90,9 @@ test("a reader's key never picks the provider: a Bedrock model id is not used wi
   assert.equal(ownKeyConfig({ CHAT_PROVIDER: "anthropic", CHAT_MODEL: "claude-opus-5-5", CHAT_EFFORT: "high" })?.model, "claude-opus-5-5");
   assert.throws(() => ownKeyConfig({ CHAT_EFFORT: "extreme" }), /CHAT_EFFORT/);
 });
+test("a misspelled provider is refused for a reader's key too, not advertised", () => {
+  assert.throws(() => ownKeyConfig({ CHAT_PROVIDER: "anthropik" }), /CHAT_PROVIDER/);
+});
 test("the key header: absent is none, a malformed one is refused, not ignored", () => {
   assert.equal(ownKeyOf(new Headers()), null);
   assert.equal(ownKeyOf(new Headers({ "x-anthropic-key": ` ${KEY} ` })), KEY);

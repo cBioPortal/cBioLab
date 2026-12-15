@@ -150,7 +150,7 @@ A reader can also paste their own Anthropic API key (the key button in the sideb
 deployment, Vercel included, with no sign-in and whether or not the deployment has a model of its own:
 it spends the reader's account, none of ours. The browser keeps it in `localStorage` until removed and
 sends it as the `X-Anthropic-Key` header of each `/api/chat` request; the server uses it for that
-request only, never stores or logs it, and masks it out of any error it returns. It reaches Anthropic's
+request only, never stores it, and masks it out of every error it logs or returns. It reaches Anthropic's
 API only (never Bedrock, a base URL or another provider), with `CHAT_MODEL` if that is set for
 `CHAT_PROVIDER=anthropic`, else Sonnet 5.5.
 

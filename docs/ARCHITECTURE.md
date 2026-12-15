@@ -446,7 +446,7 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   [`ENVIRONMENT.md`](ENVIRONMENT.md)). **A reader's own Anthropic key** (`X-Anthropic-Key`, kept in the
   browser's `localStorage`) is the exception to both: it spends their account, so it works anywhere,
   Vercel included, unsigned, and goes to Anthropic's API only — it never chooses a provider or URL, and
-  the server neither stores nor logs it. It must work the app exactly as an outside
+  the server does not store it and masks it out of any error it logs. A request over 4 MB is refused. It must work the app exactly as an outside
   assistant (Claude in Chrome, Claude Desktop) does: each request sends the tools the page exposes
   (`window.cohortLab.tools`), the route declares them **without implementations**, and every call
   runs in the browser through `window.cohortLab.call`. **Never give it a private way in** — no

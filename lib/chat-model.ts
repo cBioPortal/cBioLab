@@ -26,6 +26,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createBedrockAnthropic } from "@ai-sdk/amazon-bedrock/anthropic";
 import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import type { LanguageModel } from "ai";
+import { KEY_SHAPE } from "./chat-key.ts";
 
 export type ChatProvider = "anthropic" | "bedrock";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -60,9 +61,11 @@ export function chatConfig(env: Record<string, string | undefined> = process.env
  */
 export function ownKeyConfig(env: Record<string, string | undefined> = process.env): ChatConfig | null {
   if ((env.CHAT_USER_KEY || "").trim() === "0") return null;
+  const p = (env.CHAT_PROVIDER || "").trim().toLowerCase();
+  if (p && p !== "anthropic" && p !== "bedrock") throw new Error(`CHAT_PROVIDER must be "anthropic" or "bedrock", not "${p}"`);
   const effort = (env.CHAT_EFFORT || "medium").trim().toLowerCase() as Effort;
   if (!EFFORTS.includes(effort)) throw new Error(`CHAT_EFFORT must be one of ${EFFORTS.join(", ")}`);
-  const named = (env.CHAT_PROVIDER || "").trim().toLowerCase() === "anthropic" ? (env.CHAT_MODEL || "").trim() : "";
+  const named = p === "anthropic" ? (env.CHAT_MODEL || "").trim() : "";
   return { provider: "anthropic", model: named || DEFAULT_MODEL.anthropic, effort, signIn: false };
 }
 
@@ -70,7 +73,7 @@ export function ownKeyConfig(env: Record<string, string | undefined> = process.e
 export function ownKeyOf(headers: Headers): string | null {
   const k = (headers.get("x-anthropic-key") || "").trim();
   if (!k) return null;
-  if (!/^sk-ant-[A-Za-z0-9_-]{16,400}$/.test(k)) throw new Error("the API key is malformed: an Anthropic key starts with sk-ant- and has no spaces");
+  if (!KEY_SHAPE.test(k)) throw new Error("the API key is malformed: an Anthropic key starts with sk-ant- and has no spaces");
   return k;
 }
 

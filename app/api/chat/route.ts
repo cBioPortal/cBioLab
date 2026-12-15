@@ -11,7 +11,8 @@
 // opts in off Vercel), whether this browser must sign in first, as a deployment requires, and
 // whether a reader may bring their own Anthropic key (X-Anthropic-Key), which needs no sign-in and
 // works on any deployment because it spends their account. The key is used for the one request:
-// never stored, never logged, and masked out of any error sent back.
+// never stored, and masked out of every error the route logs or sends back. A request over
+// MAX_BODY_BYTES is refused.
 import { convertToModelMessages, jsonSchema, streamText, tool, type ToolSet, type UIMessage } from "ai";
 import { z } from "zod";
 import { connection } from "next/server";
@@ -19,6 +20,9 @@ import { chatConfig, chatModel, chatProviderOptions, ownKeyConfig, ownKeyOf, wit
 import { AccessError, loginEnabled, requirePrincipal, userFor } from "../../../lib/auth.ts";
 
 export const maxDuration = 300;
+// A request past this is refused (by its declared length before it is read): with a reader's own key the route is open to
+// anyone, so what one call can make the server hold is bounded.
+const MAX_BODY_BYTES = 4_000_000;
 
 const PageTool = z.object({
   name: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "a tool name is 1–64 letters, digits, _ or -"),
@@ -74,7 +78,11 @@ export async function POST(req: Request) {
 
   let body;
   try {
-    const r = ChatRequest.safeParse(await req.json());
+    const declared = Number(req.headers.get("content-length"));
+    if (declared > MAX_BODY_BYTES) return Response.json({ error: `the request is over ${MAX_BODY_BYTES / 1e6} MB` }, { status: 413 });
+    const text = await req.text();
+    if (text.length > MAX_BODY_BYTES) return Response.json({ error: `the request is over ${MAX_BODY_BYTES / 1e6} MB` }, { status: 413 });
+    const r = ChatRequest.safeParse(JSON.parse(text));
     if (!r.success) throw new Error("request body: " + r.error.issues.map((i) => (i.path.length ? i.path.join(".") + ": " : "") + i.message).join("; "));
     body = r.data;
   } catch (e) {
@@ -85,17 +93,25 @@ export async function POST(req: Request) {
   const tools: ToolSet = {};
   for (const t of body.tools) tools[t.name] = tool({ description: t.description, inputSchema: jsonSchema(t.input) });
 
-  const result = streamText({
-    model: chatModel(c, apiKey),
-    system: instructions(body.page, body.tools.map((t) => t.name)),
-    messages: await convertToModelMessages(body.messages as unknown as UIMessage[], { ignoreIncompleteToolCalls: true }),
-    tools,
-    maxOutputTokens: 64000,
-    providerOptions: chatProviderOptions(c),
-    abortSignal: req.signal
-  });
+  // every failure from here on is masked before it is logged or sent: the SDK's own handler would log it as it is
+  const mask = (e: unknown) => withoutKey(String((e as Error)?.message || e), apiKey);
+  let result;
+  try {
+    result = streamText({
+      model: chatModel(c, apiKey),
+      system: instructions(body.page, body.tools.map((t) => t.name)),
+      messages: await convertToModelMessages(body.messages as unknown as UIMessage[], { ignoreIncompleteToolCalls: true }),
+      tools,
+      maxOutputTokens: 64000,
+      providerOptions: chatProviderOptions(c),
+      abortSignal: req.signal,
+      onError: ({ error }) => { console.error("chat:", mask(error)); }
+    });
+  } catch (e) {
+    return Response.json({ error: mask(e) }, { status: 400 });
+  }
   return result.toUIMessageStreamResponse({
     sendReasoning: true,
-    onError: (e) => withoutKey(String((e as Error)?.message || e), apiKey)
+    onError: mask
   });
 }

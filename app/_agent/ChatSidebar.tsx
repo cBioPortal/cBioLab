@@ -21,6 +21,7 @@ import { ArrowUpIcon, KeyRoundIcon, MessageSquareIcon, RotateCcwIcon, SquareIcon
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Input } from "@/app/_ui/input";
+import { KEY_SHAPE } from "@/lib/chat-key";
 import { Textarea } from "@/app/_ui/textarea";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/app/_ui/ai/conversation";
 import { Message, MessageContent, MessageResponse } from "@/app/_ui/ai/message";
@@ -30,7 +31,6 @@ import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput, type ToolPart } f
 const STORE = "cohortlab.chat";
 const OPEN = "cohortlab.chat.open";
 const KEY = "cohortlab.chat.key";
-const KEY_SHAPE = /^sk-ant-[A-Za-z0-9_-]{16,400}$/;
 
 interface ChatInfo { enabled: boolean; signInRequired: boolean; model: string | null; ownKeyModel: string | null }
 interface PageApi { page: string; tools: { name: string; description: string; input: object }[]; call: (name: string, args: object) => Promise<unknown> }
@@ -90,7 +90,7 @@ function KeyForm({ current, serverChat, model, onSave, onRemove, onClose }: {
       {current
         ? <p>Using your Anthropic key <code className="text-xs">{masked(current)}</code>{model ? <> with {model}</> : null}.</p>
         : <p>{serverChat ? "Use your own Anthropic API key instead of this site's." : "This site has no model of its own. Add your Anthropic API key to use the assistant."}</p>}
-      <p className="text-xs text-muted-foreground">The key stays in this browser until you remove it and is sent over the connection with each message, only to reach Anthropic. This site does not store or log it. Messages and what the tools return are processed under your Anthropic account.</p>
+      <p className="text-xs text-muted-foreground">The key stays in this browser until you remove it and is sent over the connection with each message, only to reach Anthropic. This site does not store it. Messages and what the tools return are processed under your Anthropic account.</p>
       <div className="flex gap-1.5">
         <Input type="password" autoComplete="off" spellCheck={false} aria-label="Anthropic API key" placeholder={current ? "Replace the key" : "sk-ant-…"}
           value={draft} aria-invalid={!!problem} onChange={(e) => { setDraft(e.target.value); setProblem(null); }} />
@@ -106,7 +106,15 @@ function KeyForm({ current, serverChat, model, onSave, onRemove, onClose }: {
 }
 
 function ChatPanel({ info }: { info: ChatInfo }) {
-  const [ownKey, setOwnKey] = useState<string | null>(savedKey);
+  // a key saved here is used only where the deployment still accepts one (CHAT_USER_KEY=0 turns that off)
+  const [savedOwnKey, setOwnKey] = useState<string | null>(savedKey);
+  const ownKey = info.ownKeyModel ? savedOwnKey : null;
+  // another tab saving or removing the key reaches this one, so neither sends a key the reader dropped
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === KEY || e.key === null) setOwnKey(savedKey()); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const keyRef = useRef(ownKey);
   keyRef.current = ownKey;
   const [keyOpen, setKeyOpen] = useState(false);
