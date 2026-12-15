@@ -10,11 +10,18 @@
 // Opening another page (site_open, or the researcher clicking a link) reloads the page, so the
 // conversation and whether the panel is open live in sessionStorage; a conversation whose last
 // step was a tool call carries on once the new page's tools are up.
+//
+// A reader may bring their own Anthropic API key (the key button). It lives in this browser's
+// localStorage until removed, goes to /api/chat only as the X-Anthropic-Key header of each request,
+// and is never part of the conversation, the document or a link. With one, the sidebar works on any
+// deployment, whether or not the deployment has a model of its own.
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from "ai";
-import { ArrowUpIcon, MessageSquareIcon, RotateCcwIcon, SquareIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, KeyRoundIcon, MessageSquareIcon, RotateCcwIcon, SquareIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
+import { Input } from "@/app/_ui/input";
+import { KEY_SHAPE } from "@/lib/chat-key";
 import { Textarea } from "@/app/_ui/textarea";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/app/_ui/ai/conversation";
 import { Message, MessageContent, MessageResponse } from "@/app/_ui/ai/message";
@@ -23,8 +30,9 @@ import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput, type ToolPart } f
 
 const STORE = "cohortlab.chat";
 const OPEN = "cohortlab.chat.open";
+const KEY = "cohortlab.chat.key";
 
-interface ChatInfo { enabled: boolean; signInRequired: boolean; model: string | null }
+interface ChatInfo { enabled: boolean; signInRequired: boolean; model: string | null; ownKeyModel: string | null }
 interface PageApi { page: string; tools: { name: string; description: string; input: object }[]; call: (name: string, args: object) => Promise<unknown> }
 
 const pageApi = (): PageApi | null => (window as unknown as { cohortLab?: PageApi }).cohortLab ?? null;
@@ -40,6 +48,15 @@ function store(key: string, v: unknown) {
   catch { /* full or blocked: the conversation just won't survive a page load */ }
 }
 
+function savedKey(): string | null {
+  try { return localStorage.getItem(KEY); } catch { return null; }
+}
+function saveKey(k: string | null) {
+  try { if (k) localStorage.setItem(KEY, k); else localStorage.removeItem(KEY); }
+  catch { throw new Error("this browser will not keep the key (storage is blocked)"); }
+}
+const masked = (k: string) => "sk-ant-…" + k.slice(-4);
+
 /** The page's tools, waiting briefly for a page that registers them after it mounts. */
 async function waitForPage(ms = 10000): Promise<PageApi | null> {
   const t0 = Date.now();
@@ -52,11 +69,55 @@ export function ChatSidebar() {
   useEffect(() => {
     fetch("/api/chat").then((r) => r.ok ? r.json() : null).then(setInfo, () => setInfo(null));
   }, []);
-  if (!info?.enabled) return null;
+  if (!info || (!info.enabled && !info.ownKeyModel)) return null;
   return <ChatPanel info={info} />;
 }
 
+/** The key's own form: it owns the draft, so typing does not re-render the conversation. */
+function KeyForm({ current, serverChat, model, onSave, onRemove, onClose }: {
+  current: string | null; serverChat: boolean; model: string | null;
+  onSave: (k: string) => void; onRemove: () => void; onClose: (() => void) | null;
+}) {
+  const [draft, setDraft] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = () => {
+    const k = draft.trim();
+    if (!KEY_SHAPE.test(k)) { setProblem("That is not an Anthropic API key: it starts with sk-ant- and has no spaces."); return; }
+    try { onSave(k); setDraft(""); setProblem(null); } catch (e) { setProblem(message(e)); }
+  };
+  return (
+    <form className="shrink-0 space-y-2 border-b bg-muted/40 p-2.5 text-sm" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      {current
+        ? <p>Using your Anthropic key <code className="text-xs">{masked(current)}</code>{model ? <> with {model}</> : null}.</p>
+        : <p>{serverChat ? "Use your own Anthropic API key instead of this site's." : "This site has no model of its own. Add your Anthropic API key to use the assistant."}</p>}
+      <p className="text-xs text-muted-foreground">The key stays in this browser until you remove it and is sent over the connection with each message, only to reach Anthropic. This site does not store it. Messages and what the tools return are processed under your Anthropic account.</p>
+      <div className="flex gap-1.5">
+        <Input type="password" autoComplete="off" spellCheck={false} aria-label="Anthropic API key" placeholder={current ? "Replace the key" : "sk-ant-…"}
+          value={draft} aria-invalid={!!problem} onChange={(e) => { setDraft(e.target.value); setProblem(null); }} />
+        <Button type="submit" size="sm" disabled={!draft.trim()} data-tip={draft.trim() ? undefined : "Paste a key first"}>Save</Button>
+      </div>
+      {problem && <p className="text-xs text-destructive" role="alert">{problem}</p>}
+      <div className="flex gap-1.5">
+        {current && <Button type="button" variant="outline" size="xs" onClick={onRemove}>Remove key</Button>}
+        {onClose && <Button type="button" variant="ghost" size="xs" onClick={onClose}>Close</Button>}
+      </div>
+    </form>
+  );
+}
+
 function ChatPanel({ info }: { info: ChatInfo }) {
+  // a key saved here is used only where the deployment still accepts one (CHAT_USER_KEY=0 turns that off)
+  const [savedOwnKey, setOwnKey] = useState<string | null>(savedKey);
+  const ownKey = info.ownKeyModel ? savedOwnKey : null;
+  // another tab saving or removing the key reaches this one, so neither sends a key the reader dropped
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === KEY || e.key === null) setOwnKey(savedKey()); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const keyRef = useRef(ownKey);
+  keyRef.current = ownKey;
+  const [keyOpen, setKeyOpen] = useState(false);
   const [open, setOpenState] = useState<boolean>(() => stored(OPEN, false));
   const setOpen = (v: boolean) => { setOpenState(v); store(OPEN, v); };
   const [input, setInput] = useState("");
@@ -66,7 +127,10 @@ function ChatPanel({ info }: { info: ChatInfo }) {
     api: "/api/chat",
     prepareSendMessagesRequest: ({ messages }) => {
       const p = pageApi();
-      return { body: { messages, page: p?.page ?? location.pathname, tools: p?.tools ?? [] } };
+      return {
+        body: { messages, page: p?.page ?? location.pathname, tools: p?.tools ?? [] },
+        ...(keyRef.current ? { headers: { "X-Anthropic-Key": keyRef.current } } : {})
+      };
     }
   }), []);
 
@@ -107,9 +171,12 @@ function ChatPanel({ info }: { info: ChatInfo }) {
   }, [open]);
 
   const busy = status === "submitted" || status === "streaming";
+  // a reader's own key needs neither the deployment's model nor a sign-in
+  const waitingForKey = !ownKey && !info.enabled;
+  const mustSignIn = !ownKey && info.signInRequired;
   const submit = () => {
     const text = input.trim();
-    if (!text || busy || info.signInRequired) return;
+    if (!text || busy || mustSignIn || waitingForKey) return;
     void sendMessage({ text });
     setInput("");
   };
@@ -129,11 +196,24 @@ function ChatPanel({ info }: { info: ChatInfo }) {
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5">
         <MessageSquareIcon className="size-4 text-primary" />
         <span className="text-md font-medium">Assistant</span>
-        <span className="truncate text-xs text-muted-foreground" data-tip="The model behind this assistant">{info.model}</span>
+        <span className="truncate text-xs text-muted-foreground" data-tip={ownKey ? "The model, on your Anthropic key" : "The model behind this assistant"}>
+          {ownKey ? info.ownKeyModel : info.model}
+        </span>
         <span className="flex-1" />
+        {info.ownKeyModel && (
+          <Button variant={ownKey ? "secondary" : "ghost"} size="icon-sm" onClick={() => setKeyOpen((v) => !v)}
+            data-tip={ownKey ? "Using your Anthropic key" : "Use your own Anthropic API key"} aria-label="Your Anthropic API key" aria-expanded={keyOpen || waitingForKey}><KeyRoundIcon /></Button>
+        )}
         <Button variant="ghost" size="icon-sm" onClick={newChat} data-tip="New conversation" aria-label="New conversation"><SquarePenIcon /></Button>
         <Button variant="ghost" size="icon-sm" onClick={() => setOpen(false)} data-tip="Close" aria-label="Close the assistant"><XIcon /></Button>
       </div>
+
+      {info.ownKeyModel && (keyOpen || waitingForKey) && (
+        <KeyForm current={ownKey} serverChat={info.enabled} model={info.ownKeyModel}
+          onSave={(k) => { saveKey(k); setOwnKey(k); setKeyOpen(false); clearError(); }}
+          onRemove={() => { saveKey(null); setOwnKey(null); clearError(); }}
+          onClose={waitingForKey ? null : () => setKeyOpen(false)} />
+      )}
 
       <Conversation>
         <ConversationContent>
@@ -184,8 +264,10 @@ function ChatPanel({ info }: { info: ChatInfo }) {
       </Conversation>
 
       <form className="shrink-0 border-t p-2.5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        {info.signInRequired
-          ? <p className="text-sm text-muted-foreground">Sign in to use the assistant.</p>
+        {waitingForKey
+          ? <p className="text-sm text-muted-foreground">Add your Anthropic API key above to use the assistant.</p>
+          : mustSignIn
+          ? <p className="text-sm text-muted-foreground">Sign in to use the assistant{info.ownKeyModel ? ", or add your own Anthropic API key (the key button)" : ""}.</p>
           : (
             <div className="relative">
               <Textarea className="max-h-48 min-h-16 resize-none pr-11 text-sm" value={input} placeholder="Ask the assistant…"
