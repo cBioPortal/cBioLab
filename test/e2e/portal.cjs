@@ -352,8 +352,15 @@ async function portal({ browser, ok, BASE }) {
     }, [name, args || {}]);
     try {
       await page.goto(BASE + "/portal/results?study=brca_tcga&genes=" + encodeURIComponent("KRAS\nTP53: MUT"), { waitUntil: "domcontentloaded" });
-      await page.waitForFunction(async () => !!window.cohortLab?.call && (await window.cohortLab.call("portal_get_page")).ready === true, null, { timeout: 240000, polling: 1000 });
-      const got = (await call("portal_get_page")).value;
+      // Poll with real calls. (page.waitForFunction with an async predicate returns at once: the Promise it
+      // gets back is truthy before it settles, so this check once ran before the page had registered its tools.)
+      let got, lastSeen = "";
+      for (const t0 = Date.now(); !got; await page.waitForTimeout(1000)) {
+        const r = await call("portal_get_page");
+        if (r.value && r.value.ready === true) got = r.value;
+        else lastSeen = r.error || JSON.stringify(r.value).slice(0, 150);
+        if (!got && Date.now() - t0 > 240000) throw new Error("the page never became ready: " + lastSeen);
+      }
       const titles = (got.tabs || []).map((t) => t.title);
       const opened = await call("portal_open_tab", { tab: "Mutations" });
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "Mutations", null, { timeout: 60000 });
