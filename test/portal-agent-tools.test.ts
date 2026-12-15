@@ -3,7 +3,7 @@
 // in the browser.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { portalTools, readAnalysis, resolveTab, type PortalBridge } from "../app/portal/agent-tools.ts";
+import { portalTools, readAnalysis, resolveTab, tabArg, type PortalBridge } from "../app/portal/agent-tools.ts";
 import type { PageLayout } from "../app/portal/page-doc.ts";
 
 const layout: PageLayout = {
@@ -45,6 +45,20 @@ describe("a portal page's assistant tools", () => {
     await assert.rejects(readAnalysis(res("<html>ok?</html>", 200)), /not JSON/);
     await assert.rejects(readAnalysis(res(JSON.stringify({ error: "refused" }), 200)), /refused/);
     assert.deepEqual(await readAnalysis(res(JSON.stringify({ cohorts: {}, views: [] }), 200)), { cohorts: {}, views: [] });
+  });
+  test("a tab argument is a string or nothing; anything else is refused naming what was given", () => {
+    assert.equal(tabArg(undefined), undefined);
+    assert.equal(tabArg(null), undefined);
+    assert.equal(tabArg(""), undefined);
+    assert.equal(tabArg("Summary"), "Summary");
+    assert.throws(() => tabArg(2), /a string.*got 2/);
+    assert.throws(() => tabArg({ a: 1 }), /got \{"a":1\}/);
+  });
+  test("a tool given a tab that is not a string says so, instead of a TypeError", async () => {
+    const bridge: PortalBridge = { page: "patient", subject: {}, doc: layout.doc, layout, open: "", openTab: () => {} };
+    const tools = portalTools(() => bridge);
+    await assert.rejects(tools.find((t) => t.name === "portal_get_tab_results")!.run({ tab: 2 }), /got 2/);
+    await assert.rejects(tools.find((t) => t.name === "portal_open_tab")!.run({ tab: 2 }), /got 2/);
   });
   test("before the page is laid out, tools say so instead of failing", async () => {
     const bridge: PortalBridge = { page: "patient", subject: { study: "s" }, doc: null, layout: null, open: "", openTab: () => {} };

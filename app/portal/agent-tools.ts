@@ -10,6 +10,7 @@
 import { useEffect, useRef } from "react";
 import { exposeTools, type AgentTool } from "../../lib/webmcp.ts";
 import { analysisText } from "../../lib/result-text.ts";
+import { fmtInt } from "../../lib/chart/format.ts";
 import type { AnalysisDoc, AnalysisResult } from "../../lib/types.ts";
 import { api } from "../lab/api.ts";
 import { tabSlice, type PageLayout } from "./page-doc.ts";
@@ -29,7 +30,7 @@ export interface PortalBridge {
 }
 
 const SEP = " › ";
-const cap = (s: string, n = 30000) => s.length <= n ? s : s.slice(0, n) + `\n… [${(s.length - n).toLocaleString()} more characters not shown]`;
+const cap = (s: string, n = 30000) => s.length <= n ? s : s.slice(0, n) + `\n… [${fmtInt(s.length - n)} more characters not shown]`;
 
 /** The tab a name or the open tab points at, and the views it shows: "Title" or "Title › Sub". */
 export function resolveTab(layout: PageLayout, name: string | undefined, open: string):
@@ -59,6 +60,13 @@ export async function readAnalysis(r: Response): Promise<AnalysisResult> {
   if (j === undefined) throw new Error("the analysis response was not JSON: " + text.trim().slice(0, 200));
   if (said && (j as { error?: unknown }).error) throw new Error(said);
   return j as AnalysisResult;
+}
+
+/** A tool's `tab` argument: a name, or none; anything else is refused rather than guessed at. */
+export function tabArg(x: unknown): string | undefined {
+  if (x == null || x === "") return undefined;
+  if (typeof x !== "string") throw new Error(`\`tab\` is a tab's title as portal_get_page lists it (a string, or "Title › Sub-tab"); got ${JSON.stringify(x)}`);
+  return x;
 }
 
 const NOT_READY = "The page is still laying itself out (its study is being read). Call again in a moment.";
@@ -95,7 +103,7 @@ export function portalTools(get: () => PortalBridge): AgentTool[] {
       run: async ({ tab }) => {
         const b = get();
         if (!b.layout || !b.doc) return NOT_READY;
-        const t = resolveTab(b.layout, tab, b.open);
+        const t = resolveTab(b.layout, tabArg(tab), b.open);
         if (t.pending) return `The "${t.key}" tab is not built yet. It will show: ${t.pending}`;
         if (!t.views.length) return `The "${t.key}" tab holds no views.`;
         const slice = tabSlice(b.doc, t.views);
@@ -108,19 +116,23 @@ export function portalTools(get: () => PortalBridge): AgentTool[] {
       run: async ({ tab }) => {
         const b = get();
         if (!b.layout) return NOT_READY;
-        const t = resolveTab(b.layout, String(tab || ""), b.open);
+        const t = resolveTab(b.layout, tabArg(tab), b.open);
         b.openTab(t.key);
         return `Opened "${t.key}". Call portal_get_tab_results to read it.`;
       } }
   ];
 }
 
-/** Install the page's tools once, and keep what they see current: `bridge` is rebuilt every render. */
+/**
+ * Install the page's tools, and keep what they see current: `bridge` is rebuilt every render. They
+ * are installed again only when the page's name changes (a patient page that moves to a sample), so
+ * `cohortLab.page` and `help()` never name the page it was.
+ */
 export function usePortalTools(bridge: PortalBridge): void {
   const ref = useRef(bridge);
   ref.current = bridge;
   useEffect(() => {
-    const t = exposeTools(ref.current.page, portalTools(() => ref.current), {});
+    const t = exposeTools(bridge.page, portalTools(() => ref.current), {});
     return t.cleanup;
-  }, []);
+  }, [bridge.page]);
 }
