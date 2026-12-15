@@ -1,7 +1,10 @@
 // Planted bugs: what a study held as aggregate-only may answer (lib/aggregate-only.ts). How they are planted and run: scripts/check-mutants.ts.
 import type { GuardCommands, Mutant } from "../types.ts";
 
-export const guards: GuardCommands = {};
+export const guards: GuardCommands = {
+  // whole analyses, on a stand-in database
+  "aggregate-only-views": ["node", "--test", "test/aggregate-only-views.test.ts"],
+};
 
 export const mutants: Mutant[] = [
   { id: "aggregate-only-pool-remainder", layer: "statistics", guard: "unit", file: "lib/aggregate-only.ts",
@@ -22,4 +25,13 @@ export const mutants: Mutant[] = [
   { id: "aggregate-only-identifier", layer: "cohorts", guard: "unit", file: "lib/aggregate-only.ts",
     effect: "A cohort clause names another id of a patient.",
     find: "if (isIdentifierAttribute(attribute) && isAggregateOnly(study, db)) throw", replace: "if (false) throw" },
+  { id: "aggregate-only-enrichment-zero", layer: "statistics", guard: "aggregate-only-views", file: "lib/views/enrichment/tally.ts",
+    effect: "A gene altered in too few to say is tested as altered in nobody.",
+    find: "if (alt === null || (", replace: "if ((" },
+  { id: "aggregate-only-lollipop-rest", layer: "statistics", guard: "aggregate-only-views", file: "lib/lollipop-withhold.ts",
+    effect: "A gene's rare changes are the pairs less those drawn.",
+    find: "while (codons.length && small(", replace: "while (false && small(" },
+  { id: "aggregate-only-download-raw", layer: "statistics", guard: "aggregate-only-views", file: "lib/method-data.ts",
+    effect: "A view's data file holds the small counts the view withheld, or runs a query it was refused.",
+    find: "const held = isAggregateOnly(study, conn.db);", replace: "const held = false;" },
 ];

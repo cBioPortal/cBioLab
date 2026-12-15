@@ -8,6 +8,8 @@ import { overLimit, cytobands, answering, refuse, niceCeil, askEachSite, allRows
 import { fmtMb } from "../../chart/format.ts";
 import type { EnrichmentView, EnrichmentGene } from "./types.ts";
 import { enrichmentMethod } from "./method.ts";
+import { enrichmentTally } from "./tally.ts";
+import { minCount } from "../../aggregate-only.ts";
 import { enrichmentRow, toColumns } from "./rows.ts";
 
 const ENRICH_ROWS = 300;
@@ -50,31 +52,26 @@ export async function runEnrichment(view: EnrichmentView, ctx: ViewRun): Promise
 
   const { ok, excluded } = answering(ctx);
   if (!Object.keys(ok).length) return refuse("enrichment", ctx, "no participant can answer: " + excluded.map((e) => e.study + " is " + e.reason).join("; "));
-  // per cohort and gene: altered samples, and samples profiled (panel samples + whole-exome samples)
-  const altered = new Map<string, number>(), panel = new Map<string, number>(), wes = new Map<string, number>();
-  const genes = new Set<string>();
-  const perSite: { cohort: string; study: string; genes: number; wes: number }[] = [];
+  const perSite: { cohort: string; study: string; genes: number; wes: number | null }[] = [];
   const answers = await askEachSite(ctx, ok, (n, st, r) => Promise.all([
     r.viewAggregate("enrichment:altered:" + n, doc.cohorts[n], (c, s, d) => enrichEventsAlteredSql(c, s, d, counted, pin, measure === "driver")),
     r.viewAggregate("enrichment:panels:" + n, doc.cohorts[n], (c, s, d) => enrichEventsPanelProfiledSql(c, s, d, counted)),
     r.viewAggregate("enrichment:wes:" + n, doc.cohorts[n], (c, s, d) => enrichEventsWesSql(c, s, d, counted))
   ]));
-  for (const { cohort: n, study: st, answer: [a, pr, w] } of answers) {
-    for (const r of a) { const k = n + "\t" + r.gene; altered.set(k, (altered.get(k) || 0) + Number(r.altered)); genes.add(String(r.gene)); }
-    for (const r of pr) { const k = n + "\t" + r.gene; panel.set(k, (panel.get(k) || 0) + Number(r.profiled)); }
+  const aggregateOnly = new Set(Object.keys(ok).filter((st) => ok[st].instance.mode === "aggregate-only"));
+  const tally = enrichmentTally(answers.map(({ cohort, study, answer: [altered, panels, wes] }) => ({ cohort, study, altered, panels, wes })), aggregateOnly);
+  for (const { cohort: n, study: st, answer: [a, , w] } of answers) {
     const wn = Number(w[0]?.n || 0);
-    wes.set(n, (wes.get(n) || 0) + wn);
-    perSite.push({ cohort: n, study: st, genes: a.length, wes: wn });
+    perSite.push({ cohort: n, study: st, genes: a.length, wes: aggregateOnly.has(st) ? null : wn });
   }
   const two = vNames.length === 2;
   // every altered gene profiled in each cohort is tested, as the portal tests them, so q counts them
   // all; minAltered only decides which are listed
   const tested: EnrichmentGene[] = [];
   let untested = 0;
-  for (const g of genes) {
+  for (const g of tally.genes) {
     const cells = vNames.map((n) => {
-      const alt = altered.get(n + "\t" + g) || 0;
-      const profiled = (panel.get(n + "\t" + g) || 0) + (wes.get(n) || 0);
+      const alt = tally.altered(n, g), profiled = tally.profiled(n, g);
       return { cohort: n, altered: alt, profiled, pct: profiled ? Math.round(1000 * alt / profiled) / 10 : null };
     });
     const total = cells.reduce((a, c) => a + c.altered, 0);
@@ -84,6 +81,7 @@ export async function runEnrichment(view: EnrichmentView, ctx: ViewRun): Promise
       : chiSquareTest(cells.map((c) => [c.altered, c.profiled - c.altered])).p;
     tested.push(enrichmentRow(g, vNames, cells.map((c) => c.altered), cells.map((c) => c.profiled), p, 1));
   }
+  if (!tested.length && tally.withheld) return refuse("enrichment", ctx, tally.withheld.toLocaleString("en-US") + " altered genes, every one, have a group of too few to report in " + [...aggregateOnly].join(", ") + ", which is aggregate-only");
   if (!tested.length) return refuse("enrichment", ctx, events ? "no gene had any of " + word + " in these cohorts, profiled in each of them" : "no gene had a " + word + " in these cohorts, profiled in each of them");
   benjaminiHochberg(tested.map((g) => g.p)).forEach((q, i) => { tested[i].q = q; });
   tested.sort((a, b) => a.p - b.p || a.gene.localeCompare(b.gene));
@@ -125,7 +123,7 @@ export async function runEnrichment(view: EnrichmentView, ctx: ViewRun): Promise
   const multi = ctx.vStudies.length > 1;
   return {
     kind: "enrichment", cohorts: vNames,
-    enrichment: { alteration: word, ...(events ? { events } : {}), measure, groups: vNames, tested: tested.length, untested, hidden, significant, minAltered, test,
+    enrichment: { alteration: word, ...(events ? { events } : {}), measure, groups: vNames, tested: tested.length, untested, hidden, ...(tally.withheld ? { withheld: tally.withheld } : {}), significant, minAltered, test,
       rows, ...(every && "all" in every ? { all: every.all } : {}), topFrequency, ...(grid ? { grid } : {}), labels, ...(excluded.length ? { excluded } : {}) },
     method: enrichmentMethod({ alteration: word, measure, oncokbPin: pin, cohorts: vNames, minAltered, test, two, perSite,
       tested: tested.length, untested, hidden, results: rows.map((g) => ({ gene: g.gene, p: g.p, q: g.q })) }),
@@ -138,6 +136,7 @@ export async function runEnrichment(view: EnrichmentView, ctx: ViewRun): Promise
       (measure === "driver" ? "Only OncoKB drivers (" + pin + ") count. " : "") +
       tested.length.toLocaleString("en-US") + " genes tested with a " + test + "; q is Benjamini–Hochberg across all of them. " +
       (untested ? untested.toLocaleString("en-US") + " altered gene" + (untested === 1 ? " was" : "s were") + " not tested: not profiled in one of the cohorts. " : "") +
+      (tally.withheld ? tally.withheld.toLocaleString("en-US") + " altered gene" + (tally.withheld === 1 ? " was" : "s were") + " not tested, and so not in q: fewer than " + minCount() + " samples altered, or not altered, in a cohort, which " + [...aggregateOnly].join(", ") + " (aggregate-only) does not report. " : "") +
       (hidden ? hidden.toLocaleString("en-US") + " tested gene" + (hidden === 1 ? " has" : "s have") + " fewer than " + minAltered + " altered samples across the cohorts and " + (hidden === 1 ? "is" : "are") + " not listed, though counted in q. " : "") +
       (withAll ? "The table and charts hold all " + listed.length.toLocaleString("en-US") + " listed genes; a drawing of this view made outside the page names the " + rows.length + " most significant and draws the rest as density. "
         : listed.length > rows.length ? (every && "tooBig" in every ? "Every listed gene would be " + fmtMb(every.tooBig) + ", past the " + fmtMb(ALL_ROWS_MAX_BYTES) + " a page's rows may hold. " : "") + "The " + rows.length + " most significant of the " + listed.length.toLocaleString("en-US") + " listed genes are in the table; the rest are drawn as density on the volcano. " : "") +

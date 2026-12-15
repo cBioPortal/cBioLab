@@ -6,6 +6,9 @@
 //   D3 a study that is not aggregate-only answers as it did
 //   D4 whole answers over the fixture study hold no count from 1 to 9, nor one a subtraction gives
 //      (how many have no recorded value aside: docs/DATA-BOUNDARY.md)
+//   D5 enrichment leaves out the genes with a small count in a cohort, and no others; the counts of the
+//      rest, and the script's data file, are the study's own (test/aggregate-only-views.test.ts, E1, E3)
+//   D6 a lollipop's counts, for several genes and minimums, are the study's own less what H1 to H4 there withhold
 //
 // Reads the fixture study (test/fixtures/peer-study, 53 patients) on connection b, and writes D2's few
 // rows to a scratch database there, dropped after. Runs when CLICKHOUSE2_* point at the fixture
@@ -23,6 +26,10 @@ const { compileCohortDef } = await import("../lib/cohort2.ts");
 const { clinicalTable, clinicalMetaTable, withSampleLevel } = await import("../lib/custom-data.ts");
 const { AggregateResolver, PatientLevelResolver } = await import("../lib/federation.ts");
 const { buildExplore } = await import("../lib/explore.ts");
+const { enrichEventsAlteredSql, enrichEventsPanelProfiledSql, enrichEventsWesSql } = await import("../lib/federation-views.ts");
+const { MUTATION_UNIT_LIST } = await import("../lib/alteration-events.ts");
+const { runEnrichment } = await import("../lib/views/enrichment/run.ts");
+const { methodFiles } = await import("../lib/method-data.ts");
 
 const skip = process.env.CLICKHOUSE2_LABEL === "fixture peer" ? false : "needs the fixture study on connection b: CLICKHOUSE2_* from `npm run peer-db`";
 const hold = (o: { studies?: string; instances?: string; min?: string }) => {
@@ -208,5 +215,91 @@ describe("D4 whole answers over the study held in aggregate", { skip }, () => {
       assert.deepEqual(n.filter(small), [], s.attribute);
       assert.ok(!n.length || !small(rest), s.attribute + ": " + rest + " with a value are not listed");
     }
+  });
+});
+
+const heldResolver = () => new AggregateResolver(FIXTURE, { oncokbPin: "fixture" }, { id: "b", mode: "aggregate-only", label: "b", conn });
+const openResolver = () => new PatientLevelResolver(FIXTURE, { oncokbPin: "fixture" }, { id: "b", mode: "patient-level", label: "b", conn });
+const isSmall = (n: number, m: number) => n > 0 && n < m;
+
+describe("D5 enrichment over the study held in aggregate", { skip }, () => {
+  const sex = (value: string) => ({ all: [{ kind: "clinical", attribute: "SEX", op: "=", value }] });
+  const kras = { kind: "oql", q: "KRAS: MUT" };
+  const PAIRS: [string, Record<string, unknown>][] = [["women and men", { A: sex("Female"), B: sex("Male") }], ["KRAS-mutant and not", { A: { all: [kras] }, B: { all: [{ not: kras }] } }]];
+  /** samples altered in, and profiled for, each gene of a cohort, counted with nothing held */
+  const truth = async (def: unknown) => {
+    const r = openResolver(), d = def as never;
+    const altered = new Map((await r.viewAggregate("t:altered", d, (c, s, db) => enrichEventsAlteredSql(c, s, db, MUTATION_UNIT_LIST, "fixture", false))).map((x) => [String(x.gene), Number(x.altered)]));
+    const panel = new Map((await r.viewAggregate("t:panels", d, (c, s, db) => enrichEventsPanelProfiledSql(c, s, db, MUTATION_UNIT_LIST))).map((x) => [String(x.gene), Number(x.profiled)]));
+    const wes = Number((await r.viewAggregate("t:wes", d, (c, s, db) => enrichEventsWesSql(c, s, db, MUTATION_UNIT_LIST)))[0]?.n || 0);
+    return { genes: [...altered.keys()], of: (g: string) => [altered.get(g) || 0, (panel.get(g) || 0) + wes] };
+  };
+  const run = async (cohorts: Record<string, unknown>) => {
+    const r = heldResolver(), vNames = Object.keys(cohorts);
+    const participation = { studies: [{ study: FIXTURE, mode: "aggregate-only", instance: "b" }], requiresPatientLevel: false, aggregateOnly: [FIXTURE] };
+    const v = await runEnrichment({ kind: "enrichment", alteration: "mutation", minAltered: 1 } as never, {
+      doc: { study: FIXTURE, cohorts, views: [] }, vNames, vStudies: [FIXTURE], resolvers: { [FIXTURE]: r }, pin: "fixture",
+      cohorts: Object.fromEntries(vNames.map((n) => [n, { studies: [FIXTURE], count: 20, samples: 20, text: "", perStudy: {} }])),
+      participationFor: () => participation, studyProfiles: async () => ({ profiles: [], gaProfiles: [] }),
+    } as never);
+    return { ...v, queries: r.queries.map((q) => ({ ...q, study: FIXTURE })) } as unknown as Parameters<typeof methodFiles>[0] & { enrichment?: { tested: number; withheld?: number; rows: { gene: string; cells: { altered: number; profiled: number }[] }[] } };
+  };
+  for (const [name, cohorts] of PAIRS) for (const m of [2, 3, 5]) test(name + ", a minimum of " + m, async () => {
+    const [a, b] = [await truth(cohorts.A), await truth(cohorts.B)];
+    const genes = [...new Set([...a.genes, ...b.genes])];
+    const out = genes.filter((g) => [a.of(g), b.of(g)].some(([alt, prof]) => [alt, prof, prof - alt].some((n) => isSmall(n, m))));
+    const kept = Object.fromEntries(genes.filter((g) => !out.includes(g) && a.of(g)[1] && b.of(g)[1]).map((g) => [g, [a.of(g), b.of(g)]]));
+    assert.ok(out.length && Object.keys(kept).length, "the fixture has genes of both sorts");
+    hold({ studies: FIXTURE, min: String(m) });
+    const v = await run(cohorts), e = v.enrichment!;
+    assert.deepEqual(Object.fromEntries(e.rows.map((g) => [g.gene, g.cells.map((c) => [c.altered, c.profiled])])), kept);
+    assert.deepEqual([e.withheld, e.tested], [out.length, Object.keys(kept).length]);
+    const csv = (await methodFiles(v)).files["enrichment_counts.csv"].trim().split("\n").slice(1).map((l) => l.split(","));
+    for (const g of out) assert.ok(!csv.some((r) => r[1] === g), g + " is in the script's data");
+    for (const [i, c] of ["A", "B"].entries()) for (const [g, cells] of Object.entries(kept)) assert.deepEqual(csv.filter((r) => r[0] === c && r[1] === g).map((r) => [Number(r[2]), Number(r[3])]), [cells[i]], c + " " + g);
+  });
+});
+
+describe("D6 a lollipop over the study held in aggregate", { skip }, () => {
+  const GENES = ["KRAS", "TP53", "EGFR", "PTEN", "STK11", "SMARCA4", "ATM", "BRCA1", "ALK"];
+  const sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+  const seen = { refused: 0, given: 0, popped: 0, noRate: 0 };
+  for (const gene of GENES) test(gene, async () => {
+    const free = await openResolver().lollipopCounts(null, [gene], 1);
+    const t = free.totals.find((x) => x.gene === gene);
+    for (const m of [2, 3, 4, 5, 6, 8, 10]) {
+      const at = gene + ", a minimum of " + m + ": ";
+      hold({ studies: FIXTURE, min: String(m) });
+      const refuse = !!t && [t.patients, free.cohortPatients! - t.patients, t.somaticSamples, free.cohortSamples - t.somaticSamples,
+        t.patients - t.somaticSamples, ...free.changes.filter((c) => c.n >= m).map((c) => t.patients - c.n)].some((n) => isSmall(n, m));
+      if (refuse) { seen.refused++; await assert.rejects(heldResolver().lollipopCounts(null, [gene], 1), new RegExp(gene + ".*fewer than " + m + "\\b"), at + "refused"); continue; }
+      const r = await heldResolver().lollipopCounts(null, [gene], 1);
+      assert.equal(r.minCount, m);
+      if (!t) { assert.deepEqual([r.changes, r.types, r.totals], [[], [], []]); continue; }
+      // the codons of changes enough patients carry, commonest first; the rarest go while the rest is small
+      const key = (c: { pos: number | null; change: string; n: number }) => c.pos + " " + c.change + " " + c.n;
+      const enough = free.changes.filter((c) => c.n >= m), codons = [...new Set(enough.map((c) => c.pos))];
+      const size = (p: number | null) => sum(enough.filter((c) => c.pos === p).map((c) => c.n));
+      const left = [...new Set(r.changes.map((c) => c.pos))], gone = codons.filter((p) => !left.includes(p));
+      assert.deepEqual(r.changes.map(key).sort(), enough.filter((c) => left.includes(c.pos)).map(key).sort(), at + "whole codons, with the study's counts");
+      const rest = t.pairs - sum(r.changes.map((c) => c.n));
+      assert.ok(!isSmall(rest, m), at + rest + " pairs are left out");
+      if (gone.length) {
+        seen.popped++;
+        assert.ok(Math.max(...gone.map(size)) <= Math.min(...left.map(size), Infinity), at + "the rarest codons go");
+        assert.ok(isSmall(rest - Math.max(...gone.map(size)), m), at + "and no more of them than it takes");
+      }
+      const fusion = (x: { mtype: string }) => /^fusion$/i.test(x.mtype);
+      for (const x of r.types) assert.ok(!isSmall(x.rows, m), at + x.pos + " " + x.mtype + " " + x.rows);
+      for (const p of left) assert.equal(sum(r.types.filter((x) => x.pos === p && !fusion(x)).map((x) => x.rows)), sum(r.changes.filter((c) => c.pos === p).map((c) => c.rows)), at + "codon " + p + "'s rows total");
+      assert.ok(r.types.filter((x) => !fusion(x)).every((x) => left.includes(x.pos)), at + "types of a codon left out");
+      const rate = [t.germlineSamples!, free.germlineCohortSamples!, free.germlineCohortSamples! - t.germlineSamples!].some((n) => isSmall(n, m));
+      if (rate) seen.noRate++;
+      assert.equal(r.totals[0].germlineSamples, rate ? undefined : t.germlineSamples, at + "germline samples");
+      seen.given++;
+    }
+  });
+  test("every rule was met by some gene of the fixture (but H2's, which only a refused gene meets: aggregate-only-views.test.ts)", () => {
+    for (const [rule, n] of Object.entries(seen)) assert.ok(n > 0, rule + ": " + JSON.stringify(seen));
   });
 });

@@ -172,6 +172,12 @@ const RULES: [RegExp, Rule][] = [
   [/^clinicalMoments$/, refuse(["n"], (r) => r.a + " is recorded for")],
   [/^attributeQuantile$/, pass],
   [/^overlap$/, refuse(["n", "samples"], () => "an intersection of these cohorts has")],
+  // a small count is null, not absent: an absent gene reads as altered in nobody. What is profiled, less
+  // the altered, is known only once panels and exomes are added: enrichmentTally leaves those genes out
+  [/^enrichment:altered:/, (rows, _s, min) => rows.map((r) => isSmall(r.altered, min) ? { ...r, altered: null } as unknown as ChRow : r)],
+  [/^enrichment:(panels|wes):/, pass],
+  // read together by AggregateResolver.lollipopCounts, whose answer goes through withholdLollipop
+  [/^lollipop:/, pass],
   [/^plot:(extent|stats|moments)$/, refuse(["n"], () => "both axes have a value for")],
   [/^plot:coverage$/, refuse(["nx", "ny"], () => "an axis is missing for", (r) => [Number(r.total) - Number(r.nx), Number(r.total) - Number(r.ny)])],
   [/^plot:negatives$/, refuse(["n", "neg"], () => "a log scale would leave out")],
