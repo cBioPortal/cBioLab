@@ -46,6 +46,44 @@ describe("a portal page's assistant tools", () => {
     await assert.rejects(readAnalysis(res(JSON.stringify({ error: "refused" }), 200)), /refused/);
     assert.deepEqual(await readAnalysis(res(JSON.stringify({ cohorts: {}, views: [] }), 200)), { cohorts: {}, views: [] });
   });
+  test("with no name, the open tab is read as the page reads it: a title that is not there shows the first tab", () => {
+    assert.deepEqual(resolveTab(layout, undefined, "Foo"), { key: "Summary", views: [0, 1] });
+    assert.deepEqual(resolveTab(layout, undefined, "Clinical Data › Nope"), { key: "Clinical Data › Patient", views: [2] });
+    assert.deepEqual(resolveTab(layout, undefined, "Summary › Nope"), { key: "Summary", views: [0, 1] });
+    assert.deepEqual(resolveTab(layout, undefined, "Clinical Data › Samples"), { key: "Clinical Data › Samples", views: [1] });
+  });
+  test("a name given is never swapped for another tab", () => {
+    assert.throws(() => resolveTab(layout, "Foo", "Summary"), /no tab "Foo"/);
+    assert.throws(() => resolveTab(layout, "Clinical Data › Nope", "Summary"), /no sub-tab "Nope"/);
+  });
+  test("while the page lays out its tabs, an open tab that is not there yet is waited for, not swapped for the first", () => {
+    assert.throws(() => resolveTab({ ...layout, partial: true }, undefined, "Foo"), /still laying out/);
+  });
+  test("portal_get_page names the tab the page shows, not a ?tab= that is not on it", async () => {
+    const bridge: PortalBridge = { page: "patient", subject: {}, doc: layout.doc, layout, open: "Foo", openTab: () => {} };
+    const page = (await portalTools(() => bridge).find((t) => t.name === "portal_get_page")!.run({})) as { openTab: string };
+    assert.equal(page.openTab, "Summary");
+  });
+  test("a tab's numbers are asked one view at a time, in the page's own mode, and a failing view is reported beside the others", async () => {
+    const asked: { url: string; views: unknown[] }[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as { views: { kind: string }[] };
+      asked.push({ url: String(url), views: body.views });
+      return body.views[0].kind === "bad" ? new Response(JSON.stringify({ error: "unknown attribute X" }), { status: 400 })
+        : new Response(JSON.stringify({ involvedStudies: ["s"], stats: { ms: 1 }, cohorts: {}, views: [{ kind: "nothing", empty: true }] }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const doc = { study: "s", cohorts: {}, views: [{ kind: "ok" }, { kind: "bad" }] } as never;
+      const two: PageLayout = { doc, titles: ["Fine", "Broken"], names: [], left: [], tabs: [{ title: "T", views: [0, 1] }] };
+      const bridge: PortalBridge = { page: "patient", subject: {}, doc, layout: two, open: "", openTab: () => {} };
+      const text = String(await portalTools(() => bridge).find((t) => t.name === "portal_get_tab_results")!.run({}));
+      assert.equal(asked.length, 2);
+      assert.ok(asked.every((a) => a.views.length === 1 && /\?oncoprint=spec$/.test(a.url)), JSON.stringify(asked));
+      assert.match(text, /View 0 \(Fine\)\nAnalysis over s/);
+      assert.match(text, /View 1 \(Broken\): could not be computed — .*HTTP 400\): unknown attribute X/);
+    } finally { globalThis.fetch = real; }
+  });
   test("a tab argument is a string or nothing; anything else is refused naming what was given", () => {
     assert.equal(tabArg(undefined), undefined);
     assert.equal(tabArg(null), undefined);

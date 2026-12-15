@@ -5,8 +5,9 @@
 //
 // The three pages share this module: each passes a bridge naming the page, what it is about, and
 // its page-doc state. The bridge is refreshed on every render, so a tool reads the page as it is
-// now. A tab's numbers are asked of the engine the way the page asks (one request over the tab's
-// views) and described by the same text every other agent surface uses (lib/result-text.ts).
+// now. A tab's numbers are asked of the engine the way the page asks (one request per view, the
+// oncoprint as a spec) and described by the same text every other agent surface uses
+// (lib/result-text.ts).
 import { useEffect, useRef } from "react";
 import { exposeTools, type AgentTool } from "../../lib/webmcp.ts";
 import { analysisText } from "../../lib/result-text.ts";
@@ -32,18 +33,27 @@ export interface PortalBridge {
 const SEP = " › ";
 const cap = (s: string, n = 30000) => s.length <= n ? s : s.slice(0, n) + `\n… [${fmtInt(s.length - n)} more characters not shown]`;
 
-/** The tab a name or the open tab points at, and the views it shows: "Title" or "Title › Sub". */
+/**
+ * The tab a name or the open tab points at, and the views it shows: "Title" or "Title › Sub". A
+ * name is taken as written, so one that is not on the page is refused. With no name the open tab is
+ * read as the page reads it (PortalTabs): a title that is not on the page shows the first tab, and a
+ * sub-tab that is not there shows the tab's first — except while the page is still laying out its
+ * tabs, when the page waits for the tab and this refuses it too.
+ */
 export function resolveTab(layout: PageLayout, name: string | undefined, open: string):
   { key: string; views: number[]; pending?: string } {
+  const implicit = !name;
   const want = (name || open || layout.tabs[0]?.title || "").trim();
-  const [main, subName] = want.split(SEP).map((s) => s.trim());
+  const [main, wantSub] = want.split(SEP).map((s) => s.trim());
   const have = layout.tabs.map((t) => t.title).join(", ");
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const tab = layout.tabs.find((t) => same(t.title, main));
+  const found = layout.tabs.find((t) => same(t.title, main));
+  const tab = found ?? (implicit && !layout.partial ? layout.tabs[0] : undefined);
+  const subName = found ? wantSub : undefined;
   if (!tab) throw new Error(`no tab "${main}" on this page${layout.partial ? " (yet — the page is still laying out its tabs)" : ""}; the tabs are: ${have}`);
-  if (!tab.sub && subName) throw new Error(`"${tab.title}" has no sub-tabs, so "${subName}" names nothing on it; ask for "${tab.title}" alone`);
+  if (!tab.sub && subName && !implicit) throw new Error(`"${tab.title}" has no sub-tabs, so "${subName}" names nothing on it; ask for "${tab.title}" alone`);
   if (tab.sub) {
-    const sub = subName ? tab.sub.find((s) => same(s.title, subName)) : tab.sub[0];
+    const sub = (subName ? tab.sub.find((s) => same(s.title, subName)) : undefined) ?? (!subName || implicit ? tab.sub[0] : undefined);
     if (!sub) throw new Error(`no sub-tab "${subName}" in ${tab.title}; its sub-tabs are: ${tab.sub.map((s) => s.title).join(", ")}`);
     return { key: tab.title + SEP + sub.title, views: sub.views };
   }
@@ -80,8 +90,11 @@ export function portalTools(get: () => PortalBridge): AgentTool[] {
         const l = b.layout;
         if (!l || !b.doc) return { page: b.page, subject: b.subject, ready: false, note: NOT_READY };
         const view = (i: number) => ({ index: i, title: l.titles[i] });
+        // the tab the page shows, which is not b.open when the link's ?tab= names none of its tabs
+        let shown = b.open || l.tabs[0]?.title;
+        try { shown = resolveTab(l, undefined, b.open).key; } catch { /* the page is still laying out the tab it opens on */ }
         return {
-          page: b.page, subject: b.subject, ready: true, openTab: b.open || l.tabs[0]?.title,
+          page: b.page, subject: b.subject, ready: true, openTab: shown,
           ...(l.partial ? { partial: "only the first tabs are laid out; the rest follow" } : {}),
           tabs: l.tabs.map((t) => ({
             title: t.title,
@@ -98,7 +111,7 @@ export function portalTools(get: () => PortalBridge): AgentTool[] {
     { name: "portal_get_document", description: "The Analysis document behind the page — its cohorts and every view with its settings — as the engine runs it.",
       inputSchema: { type: "object", properties: {} },
       run: async () => get().doc ?? NOT_READY },
-    { name: "portal_get_tab_results", description: "The numbers behind one tab as text: every cohort's size and definition, and each view's results with the engine's caveats (surface them to the user). `tab` is \"Title\" or \"Title › Sub-tab\" as portal_get_page lists them; omit it for the open tab. Runs the tab's views on the server, so it can take a few seconds.",
+    { name: "portal_get_tab_results", description: "The numbers behind one tab as text: every cohort's size and definition, and each view's results with the engine's caveats (surface them to the user). `tab` is \"Title\" or \"Title › Sub-tab\" as portal_get_page lists them; omit it for the open tab. Runs the tab's views on the server, one request each as the page does, so it can take a few seconds; a view that fails is reported beside the others' numbers.",
       inputSchema: { type: "object", properties: { tab: { type: "string" } } },
       run: async ({ tab }) => {
         const b = get();
@@ -106,10 +119,16 @@ export function portalTools(get: () => PortalBridge): AgentTool[] {
         const t = resolveTab(b.layout, tabArg(tab), b.open);
         if (t.pending) return `The "${t.key}" tab is not built yet. It will show: ${t.pending}`;
         if (!t.views.length) return `The "${t.key}" tab holds no views.`;
-        const slice = tabSlice(b.doc, t.views);
-        const j = await readAnalysis(await api.analysis(slice));
-        return `Tab "${t.key}" — views ${t.views.map((i) => i + " (" + b.layout!.titles[i] + ")").join(", ")}\n\n` +
-          cap(analysisText(slice, j).join("\n\n"));
+        // as the page asks: one request per view, in the page's own mode (oncoprints as a spec, not a
+        // server-drawn SVG), so a slow or failing view does not hold up or sink the others
+        const doc = b.doc, titles = b.layout.titles;
+        const sections = await Promise.all(t.views.map(async (i) => {
+          const slice = tabSlice(doc, [i]);
+          const head = `View ${i} (${titles[i]})`;
+          try { return head + "\n" + analysisText(slice, await readAnalysis(await api.analysis(slice, { query: "?oncoprint=spec" }))).join("\n\n"); }
+          catch (e) { return head + ": could not be computed — " + String((e as Error)?.message || e); }
+        }));
+        return `Tab "${t.key}" — views ${t.views.map((i) => i + " (" + titles[i] + ")").join(", ")}\n\n` + cap(sections.join("\n\n---\n\n"));
       } },
     { name: "portal_open_tab", description: "Show one of the page's tabs to the reader (the same as clicking it): \"Title\" or \"Title › Sub-tab\", as portal_get_page lists them.",
       inputSchema: { type: "object", required: ["tab"], properties: { tab: { type: "string" } } },
