@@ -40,12 +40,25 @@ export function resolveTab(layout: PageLayout, name: string | undefined, open: s
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const tab = layout.tabs.find((t) => same(t.title, main));
   if (!tab) throw new Error(`no tab "${main}" on this page${layout.partial ? " (yet — the page is still laying out its tabs)" : ""}; the tabs are: ${have}`);
+  if (!tab.sub && subName) throw new Error(`"${tab.title}" has no sub-tabs, so "${subName}" names nothing on it; ask for "${tab.title}" alone`);
   if (tab.sub) {
     const sub = subName ? tab.sub.find((s) => same(s.title, subName)) : tab.sub[0];
     if (!sub) throw new Error(`no sub-tab "${subName}" in ${tab.title}; its sub-tabs are: ${tab.sub.map((s) => s.title).join(", ")}`);
     return { key: tab.title + SEP + sub.title, views: sub.views };
   }
   return { key: tab.title, views: tab.views || [], ...(tab.pending ? { pending: tab.pending } : {}) };
+}
+
+/** An analysis response as a result: a failed request throws what the server said, never an unreadable body. */
+export async function readAnalysis(r: Response): Promise<AnalysisResult> {
+  const text = await r.text();
+  let j: unknown;
+  try { j = JSON.parse(text); } catch { /* not JSON: a gateway or platform page */ }
+  const said = j && typeof j === "object" ? String((j as { error?: unknown; message?: unknown }).error ?? (j as { message?: unknown }).message ?? "") : "";
+  if (!r.ok) throw new Error(`the analysis request failed (HTTP ${r.status})` + (said || text.trim() ? ": " + (said || text.trim().slice(0, 200)) : ""));
+  if (j === undefined) throw new Error("the analysis response was not JSON: " + text.trim().slice(0, 200));
+  if (said && (j as { error?: unknown }).error) throw new Error(said);
+  return j as AnalysisResult;
 }
 
 const NOT_READY = "The page is still laying itself out (its study is being read). Call again in a moment.";
@@ -86,11 +99,9 @@ export function portalTools(get: () => PortalBridge): AgentTool[] {
         if (t.pending) return `The "${t.key}" tab is not built yet. It will show: ${t.pending}`;
         if (!t.views.length) return `The "${t.key}" tab holds no views.`;
         const slice = tabSlice(b.doc, t.views);
-        const r = await api.analysis(slice);
-        const j = await r.json();
-        if (j.error) throw new Error(String(j.error));
+        const j = await readAnalysis(await api.analysis(slice));
         return `Tab "${t.key}" — views ${t.views.map((i) => i + " (" + b.layout!.titles[i] + ")").join(", ")}\n\n` +
-          cap(analysisText(slice, j as AnalysisResult).join("\n\n"));
+          cap(analysisText(slice, j).join("\n\n"));
       } },
     { name: "portal_open_tab", description: "Show one of the page's tabs to the reader (the same as clicking it): \"Title\" or \"Title › Sub-tab\", as portal_get_page lists them.",
       inputSchema: { type: "object", required: ["tab"], properties: { tab: { type: "string" } } },
