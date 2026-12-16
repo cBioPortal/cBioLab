@@ -442,7 +442,9 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   (`lib/portal-frame.ts`, `app/_home/portal-frame.tsx`, `SiteHeader`'s `portal`): cBioPortal's logo and
   header links, a `HOMEPAGE_BLURB`, a right column of its Example Queries and, on cbioportal.org, its
   AACR GENIE notice; cBioLab's own Saved work, Clear cache and light/dark switch are not shown, and the
-  page is held light. One study chooser serves it, Explore's picker and
+  page is held light in the portal's look (`data-look="portal"` on `<html>` while its header shows; the
+  `:root[data-look=portal]` block at the end of `app/globals.css`: Helvetica Neue, `#3786c2`, white,
+  the light blue cancer type list). One study chooser serves it, Explore's picker and
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
   data Filters — on the homepage the portal's "Data type" filter in their place, its counts each
   study's sample lists as cBioPortal's backend counts them (`lib/study-list.ts` `dataTypesSql`,

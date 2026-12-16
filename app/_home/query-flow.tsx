@@ -121,7 +121,7 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
   const target = { studies: chosen, filters, query: genes, options: sameStudies(chosen, initial.studies) ? initial.options : undefined };
 
   if (querying && chosen.length) return (
-    <section data-tw className={cn("rounded-lg border bg-card px-4.5 py-4", className)} aria-label="query the selected studies">
+    <section data-tw className={cn("query-box rounded-lg border bg-card px-4.5 py-4", className)} aria-label="query the selected studies">
       <SelectedStudies studies={studies} chosen={chosen} loading={loading} onModify={() => setQuerying(false)} />
       {filterPills}
       <QueryGenesForm target={target} portal={held} onDraft={setGenes} />
@@ -129,7 +129,7 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
   );
 
   return (
-    <section data-tw className={cn("rounded-lg border bg-card px-4.5 py-4", className)} aria-label="choose studies">
+    <section data-tw className={cn("query-box rounded-lg border bg-card px-4.5 py-4", className)} aria-label="choose studies">
       <QueryGenesDialog target={asking} names={names} onClose={() => setAsking(null)} portal={held} />
       {header}
       {filterPills}

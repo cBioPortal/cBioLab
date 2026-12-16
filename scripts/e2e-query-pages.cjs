@@ -316,6 +316,70 @@ async function main() {
       JSON.stringify({ items: items.slice(0, 6), top, marked, countShown, ofTop, one, two, otherName, back, initial }));
   } catch (e) { ok(navName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
+  // the portal's look on this page alone (data-look="portal" on <html>; the legacy variables.scss,
+  // global.scss and query/styles.scss): Helvetica Neue in #333 on white, headings and buttons
+  // #3786c2, the side list light blue with #043852 items, its counts' boxes, the picked item's tint
+  // and the mark on a type holding a selected study, Example Queries light blue, the chooser's grey
+  // 1px box, and Submit Query #3786c2 once Query By Gene opens the form
+  const lookName = "the portal's look: Helvetica Neue, #3786c2 buttons and headings, a white page, the light blue cancer type panel";
+  try {
+    const all = ((await (await fetch(BASE + "/api/studies")).json()).studies || []);
+    const pathOf = (s) => (s.typePath && s.typePath.length ? s.typePath : [s.cancerType || "Other"]);
+    const top = pathOf(all.find((s) => s.id === STUDY))[0];
+    await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
+    await page.locator(".study-group").first().waitFor({ timeout: 120000 });
+    await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
+    await page.waitForFunction(() => /cbioportal\.org/.test(document.querySelector("a.exploreselected")?.getAttribute("href") || ""), null, { timeout: 120000 });
+    // nothing hovered, so no hover tint is read
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(300);
+    const seen = await page.evaluate((top) => {
+      const pick = (e, ...props) => { if (!e) return null; const s = getComputedStyle(e); return Object.fromEntries(props.map((p) => [p, s[p]])); };
+      const text = (e) => (e?.innerText || "").replace(/\s+/g, " ").trim();
+      const sec = document.querySelector("section[aria-label='choose studies']");
+      const h2 = [...document.querySelectorAll("h2")].find((h) => h.textContent.trim() === "Select Studies for Visualization & Analysis:");
+      const query = document.querySelector("button.querybygene"), explore = document.querySelector(".exploreselected");
+      const nav = document.querySelector("nav[aria-label='cancer types']");
+      const off = nav?.querySelector("button[aria-pressed=false]"), on = nav?.querySelector("button[aria-pressed=true]");
+      const named = new RegExp("^" + top.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\d+$");
+      const topItem = [...(nav?.querySelectorAll("button") || [])].find((b) => named.test(text(b)));
+      const holds = topItem?.querySelector(".typecount .typeholds");
+      const aside = document.querySelector("aside.example-queries");
+      return {
+        look: document.documentElement.getAttribute("data-look"),
+        body: pick(document.body, "backgroundColor", "fontFamily", "color"),
+        h2: pick(h2, "color", "fontSize"),
+        query: query && { disabled: query.disabled, ...pick(query, "backgroundColor", "color") },
+        explore: explore && { tag: explore.tagName, disabled: !!explore.disabled || explore.getAttribute("aria-disabled") === "true", ...pick(explore, "backgroundColor", "color") },
+        list: pick(nav?.querySelector("ul"), "backgroundColor"),
+        off: off && { name: text(off), ...pick(off, "color") },
+        count: pick(off?.querySelector(".typecount"), "backgroundColor", "width"),
+        on: on && { name: text(on), ...pick(on, "backgroundColor") },
+        top: topItem ? text(topItem) : null,
+        holds: holds && { label: holds.getAttribute("aria-label"), ...pick(holds, "width", "height", "backgroundColor") },
+        aside: pick(aside, "backgroundColor"), asideH2: pick(aside?.querySelector("h2"), "color"),
+        chooser: pick(sec, "borderTopColor", "borderTopWidth", "borderTopLeftRadius"),
+      };
+    }, top);
+    // Query By Gene: the form opens in the page, its Submit Query the portal's primary button
+    for (let i = 0; i < 10 && !(await page.locator(".gene-query-form").count()); i++) { await page.locator("button.querybygene").click(); await page.waitForTimeout(1000); }
+    await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Submit Query"), null, { timeout: 60000 });
+    seen.submit = await page.evaluate(() => getComputedStyle([...document.querySelectorAll("button")].find((b) => b.textContent === "Submit Query")).backgroundColor);
+    const BLUE = "rgb(55, 134, 194)", WHITE = "rgb(255, 255, 255)", LIGHT = "rgb(241, 246, 254)";
+    const px = (v, want) => Math.abs(parseFloat(v) - want) <= 0.5;
+    const brand = (b) => !!b && !b.disabled && b.backgroundColor === BLUE && b.color === WHITE;
+    ok(lookName, seen.look === "portal" && seen.body?.backgroundColor === WHITE && /^"?Helvetica Neue\b/.test(seen.body?.fontFamily || "") && seen.body?.color === "rgb(51, 51, 51)" &&
+      seen.h2?.color === BLUE && px(seen.h2?.fontSize, 18) && brand(seen.query) && brand(seen.explore) &&
+      seen.list?.backgroundColor === LIGHT && seen.off?.color === "rgb(4, 56, 82)" &&
+      seen.count?.backgroundColor === "rgb(222, 233, 241)" && px(seen.count?.width, 25) &&
+      /^All\b/.test(seen.on?.name || "") && seen.on?.backgroundColor === "rgba(143, 189, 212, 0.42)" &&
+      !!seen.holds && seen.holds.label === "holds selected studies" && px(seen.holds.width, 5) && px(seen.holds.height, 5) && seen.holds.backgroundColor === "rgba(25, 130, 184, 0.5)" &&
+      seen.aside?.backgroundColor === LIGHT && seen.asideH2?.color === BLUE &&
+      seen.chooser?.borderTopColor === "rgb(221, 221, 221)" && px(seen.chooser?.borderTopWidth, 1) && px(seen.chooser?.borderTopLeftRadius, 2) &&
+      seen.submit === BLUE,
+      JSON.stringify(seen));
+  } catch (e) { ok(lookName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
   // the count opens the selected studies alone (StudySelectorStats, CancerStudySelector's "Selected
   // Studies" window): a study unticked there stays listed, and its Deselect all clears and closes
   const onlyName = "clicking 'N studies selected' lists the selected studies alone; Deselect all there clears them";

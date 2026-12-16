@@ -15,6 +15,8 @@ async function homepage({ browser, ok, BASE }) {
       const res = await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
       const landed = new URL(page.url()).pathname;     // the homepage itself, no longer a redirect to /lab
       await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+      // cBioLab's own homepage keeps cBioLab's look: the portal's (data-look="portal") is QUERY_PAGES=cbioportal's alone
+      const look = await page.evaluate(() => ({ attr: document.documentElement.getAttribute("data-look"), font: getComputedStyle(document.body).fontFamily }));
       const query = page.locator("button.querybygene");
       const empty = { disabled: await query.isDisabled(), why: await query.getAttribute("data-tip") };
       // the list's own count of matches ("84 of 565"): it draws at most 200 rows, so counting rows would cap there
@@ -65,12 +67,12 @@ async function homepage({ browser, ok, BASE }) {
       await modify.waitFor({ state: "detached" });
       await page.locator("button.editgenes").click();
       const pencilGenes = await dlg.locator("textarea").inputValue(), pencilTitle = await dlg.getByRole("heading").first().innerText();
-      ok(name, res.status() === 200 && landed === "/" &&
+      ok(name, res.status() === 200 && landed === "/" && look.attr === null && !/^"?Helvetica Neue\b/.test(look.font) &&
         empty.disabled && /select at least one study/.test(empty.why || "") && byType < all && byData < all && byData === rnaStudies && picked >= 1 &&
         /^\/lab\?tab=explore&study=/.test(explore || "") && /^Query Breast/.test(rowTitle) && rowTicked === 0 &&
         /^Selected Studies: Modify Colorectal .*\(\d+ total samples\)$/.test(title.trim()) && q.get("study") === "coadread_tcga_pub" && q.get("genes") === "KRAS: MUT\nBRAF" && again === "KRAS: MUT\nBRAF" &&
         modifyExplore === 0 && pencilGenes === "KRAS: MUT\nBRAF" && pencilTitle === "Edit genes",
-        JSON.stringify({ status: res.status(), landed, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowTitle, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
+        JSON.stringify({ status: res.status(), landed, look, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowTitle, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
     } catch (e) {
       ok(name, false, String(e.message).split("\n")[0].slice(0, 200));
     }

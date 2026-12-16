@@ -81,7 +81,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
     <div data-tw className={cn("grid min-w-0 gap-x-6 gap-y-2.5 lg:grid-cols-[15rem_minmax(0,1fr)]", className)}>
       <nav aria-label="cancer types" className="hidden min-w-0 lg:block">
         <div className="mb-1.5 text-sm font-semibold tracking-[0.12em] text-muted-foreground uppercase">Cancer types</div>
-        <ul className="m-0 max-h-[30rem] list-none overflow-y-auto p-0 pr-1">
+        <ul className="cancertypes m-0 max-h-[30rem] list-none overflow-y-auto p-0 pr-1">
           {[{ name: "All", count: grouped ? base.length : studies.length, priority: false, holds: false }, ...nav].map((t) => {
             const on = t.name === "All" ? !picked.length : picked.includes(t.name);
             return (
@@ -91,9 +91,11 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
                   className={cn("flex w-full items-baseline gap-2 rounded-sm border-0 bg-transparent px-2 py-1 text-left text-md hover:bg-accent",
                     on && "bg-accent font-semibold text-accent-foreground", grouped && q.trim() && t.name !== "All" && "italic")}>
                   <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                  {/* the portal marks a type holding a selected study with a dot on its count */}
-                  {t.holds && <span className="typeholds size-1.5 shrink-0 self-center rounded-full bg-primary" aria-label="holds selected studies" data-tip="holds selected studies" />}
-                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{t.count}</span>
+                  {/* the portal marks a type holding a selected study at its count's corner (CancerStudySelector containsSelectedStudies) */}
+                  <span className="typecount relative shrink-0 text-sm text-muted-foreground tabular-nums">
+                    {t.count}
+                    {t.holds && <span className="typeholds" aria-label="holds selected studies" data-tip="holds selected studies" />}
+                  </span>
                 </button>
               </li>
             );

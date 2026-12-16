@@ -403,6 +403,9 @@ main.analysis-main { max-width: min(132rem, 100%); }
 .study-row.study-group .groupname { display: flex; align-items: baseline; gap: var(--s3); min-width: 0; }
 .study-row.study-group .selectall { font-size: var(--t-sm); font-weight: 400; color: var(--accent-ink); }
 .studyacts { display: inline-flex; gap: 2px; justify-self: end; }
+/* the side list's mark on a type holding a selected study, at its count's corner */
+.cancertypes .typeholds { position: absolute; top: -2px; right: -5px; width: 5px; height: 5px; border-radius: 999px; background: var(--accent); }
+
 
 /* gear menu (oncoprint card options) */
 
@@ -1914,3 +1917,33 @@ td.camp-links { flex-direction: column; align-items: flex-start; gap: var(--s1);
 .generow.ghead .gfilter { width: 0.65rem; height: 0.65rem; color: var(--line); }
 .generow.ghead .gfilter.on { color: var(--ink); }
 .generow.applied { background: var(--accent-soft); }
+
+/* cBioPortal's look, on the homepage that stands in for its query page (QUERY_PAGES=cbioportal: the
+   portal header sets data-look on <html> while it shows). From the legacy frontend's variables.scss
+   and global.scss (Bootstrap 3 on $brand-primary #3786c2, Helvetica Neue in #333 on white, headings
+   #3786c2, the right column $lightBlue) and query/styles.scss (the selector boxes, the cancer type
+   list). The tokens carry it to every control drawn from them, the dialogs portalled to <body> too. Outside
+   any layer, so it outranks the components' own utility classes on this page alone. */
+:root[data-look=portal] {
+  --page: #fff; --paper: #fff; --card: #fff; --ink: #333; --muted: #777;
+  --accent: #3786c2; --accent-ink: #3786c2; --on-accent: #fff; --line: #ddd;
+  --portal-light-blue: #f1f6fe;
+}
+:root[data-look=portal] body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+:root[data-look=portal] main h2 { color: #3786c2; font-size: 18px; }
+:root[data-look=portal] .query-box { border-radius: 2px; box-shadow: 0 0 1px #e9e9e9; }
+:root[data-look=portal] .query-box > .sticky { border-radius: 0 0 2px 2px; }
+:root[data-look=portal] .example-queries { background: var(--portal-light-blue); border-radius: 2px; }
+:root[data-look=portal] .example-queries h2 { font-size: 16px; }
+:root[data-look=portal] .cancertypes { background: var(--portal-light-blue); padding: 0; }
+:root[data-look=portal] .cancertypes button {
+  align-items: center; padding: 8px 10px; border-radius: 0; font-weight: 400; color: #043852; background: transparent;
+  border-bottom: 1px solid rgb(222, 233, 241); border-top: 1px solid rgb(243, 248, 251);
+}
+:root[data-look=portal] .cancertypes button:hover { color: #000; background: #deeaf3; }
+:root[data-look=portal] .cancertypes button[aria-pressed=true] { background: rgba(143, 189, 212, 0.42); }
+:root[data-look=portal] .cancertypes .typecount {
+  width: 25px; text-align: center; color: inherit; background: rgb(222, 233, 241); border-radius: 2px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1); font: 400 10px/19px "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+:root[data-look=portal] .cancertypes .typeholds { top: 0; right: 0; border-radius: 1px 2px 1px 2px; background: rgba(25, 130, 184, 0.5); }

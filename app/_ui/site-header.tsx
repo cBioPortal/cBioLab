@@ -5,7 +5,8 @@
 // opens the saved-work manager over the page (app/_saved); its link is the same manager as a page.
 // On the homepage of a deployment whose queries open today's cBioPortal it is the portal's header
 // instead (`portal`): its logo and its links (lib/portal-frame.ts), the sign-in, and none of
-// cBioLab's own tools — no Saved work, Clear cache or light/dark switch, and the page held light.
+// cBioLab's own tools — no Saved work, Clear cache or light/dark switch, and the page held light in
+// the portal's look.
 import { useEffect, useState } from "react";
 import { Bookmark, Loader2, RotateCcw } from "lucide-react";
 import LoginButton from "../lab/login-button.tsx";
@@ -58,11 +59,13 @@ function ClearCacheButton() {
 
 /** cBioPortal's own header (PortalHeader.tsx): its logo, home here, and its links, on the portal */
 function PortalHeader({ base }: { base: string }) {
-  // the portal has no dark scheme: hold this page light while it shows, the reader's stored choice untouched
+  // while it shows, the page wears the portal's look (data-look, app/globals.css) and is held light, as
+  // the portal has no dark scheme; the reader's stored choice is untouched
   useEffect(() => {
     const html = document.documentElement, was = html.getAttribute("data-theme");
     html.setAttribute("data-theme", "light");
-    return () => { if (was) html.setAttribute("data-theme", was); else html.removeAttribute("data-theme"); };
+    html.setAttribute("data-look", "portal");
+    return () => { if (was) html.setAttribute("data-theme", was); else html.removeAttribute("data-theme"); html.removeAttribute("data-look"); };
   }, []);
   return (
     <header className="portal-header">
