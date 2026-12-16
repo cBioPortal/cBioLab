@@ -4,8 +4,6 @@
 // section the same ExploreCtx — what it reads and the edits it can make.
 import { Children, cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from "react";
 import type { Clause, Leaf, PartitionArm } from "../../lib/types";
-import StudyViewPills from "./study-view-pills";
-import { chartNames } from "../../lib/study-view-pills.ts";
 import CustomBinsDialog from "./custom-bins-dialog";
 import { logScaleOffered, looksLogarithmic, oneValueBars, binMethodName } from "../../lib/study-view-bins.ts";
 import { ChartMenu, type ChartAction } from "./partitions.tsx";
@@ -31,15 +29,14 @@ import { chartFileName, geneStateCode, saveText, summaryCut, summaryDataTsv, typ
 import { ANY_LEAF_LIMIT, ASSAY_VALUES_LIMIT, CLINICAL_VALUES_LIMIT, limitRefusal } from "../../lib/filter-limits.ts";
 import { assayBinText, assayBinWhere, binSelected, chartSelection, naSelected } from "../../lib/explore-selection.ts";
 import { PORTAL_NA } from "../../lib/chart/style.ts";
-import { DEFAULT_DENSITY_PAIR, densityChartName, densityChartsShown, densityPairKey } from "../../lib/study-view-density.ts";
+import { DEFAULT_DENSITY_PAIR, densityPairKey } from "../../lib/study-view-density.ts";
 import { ALTERED_ONLY_TYPES, ASSAY_FREQ_TABLE_LIMIT, freqRowKey, freqTableClause, freqTableRows } from "../../lib/assay-frequency-table.ts";
 import { appliedTreatmentKeys, sampleTreatmentKey, sampleTreatmentOrder, treatmentClause } from "../../lib/treatment-tables.ts";
 import { appliedMutationTypes, mutationTypesClause, geneChartName } from "../../lib/gene-state-clauses.ts";
 import { cn } from "../../lib/cn.ts";
-import { SaveCohortDialog, SaveFeatureDialog } from "./dialogs.tsx";
 import { DEFAULT_CLINICAL_CHARTS, SHOW_DERIVED_FACETS, type ExploreState, type GroupsTarget } from "./use-explore-state.ts";
 import { LINE_TYPE } from "../../lib/treatment-lines.ts";
-import { Dna, Download, Filter, LoaderCircle, Save, Search, Tag, Users, X } from "lucide-react";
+import { Dna, Download, Filter, LoaderCircle, Search, Users, X } from "lucide-react";
 import { Button } from "../_ui/button";
 import { CHIP } from "../_ui/toolbar.ts";
 import { GearMenu } from "../_ui/gear-menu.tsx";
@@ -240,73 +237,6 @@ function StudyActions({ id, ctx, onQuery }: { id: string; ctx: ExploreCtx; onQue
     }),
     addData: { title: "explore " + id + " and add custom data to it", onClick: () => addDataToStudy(id) },
   }} />;
-}
-
-export function ExploreBar({ ctx }: { ctx: ExploreCtx }) {
-  const { addMode, applyOrSay, clearDraft, confirmSave, exMsg, exStudies, explore, exploreBusy, openSaveDialog, parseDraft, removeDraftClause, saveDraftAsFeature, confirmSaveFeature, saving, setSaving, savingFeature, setSavingFeature, showClauseData } = ctx;
-  const withheld = explore?.withheld != null && <p className="note flush mt-1.5" data-withheld>
-    {(exStudies.length === 1 ? "This study answers" : "A selected study answers") + " with aggregates only: a group of fewer than " + explore.withheld + " is not shown, and a selection that small is refused."}</p>;
-  return <>
-    {(() => {
-      const d = parseDraft();
-      const clauses = d && Array.isArray(d.all) ? d.all.length : 0;
-      // with no filters there is no bar, but a chart menu's refusal ("Could not compare: …") and what is withheld still show
-      if (!clauses) return <>{exMsg && !addMode ? <p className="note exmsg">{exMsg}</p> : null}{withheld}</>;
-      const ready = exStudies.length > 0;
-      return (
-        <div className="card exbar">
-          <div className="row center g5">
-            <strong className="t-md">{clauses + (clauses === 1 ? " filter" : " filters")}</strong>
-            <span className="meta">
-              {explore && explore.draftCount != null
-                ? "· " + explore.draftCount.toLocaleString() + " patients match"
-                : "· counting…"}
-            </span>
-            {exploreBusy && <span className="spinner" />}
-            <span className="spacer" />
-            {/* Naming is asked for on demand rather than sitting in the bar:
-                Analyze needs no name, so a permanent field implied one was
-                required for both. */}
-            {/* editing a saved cohort, its bar above saves the filters over it */}
-            {!addMode?.editing && <>
-              <Button variant="outline" size="sm" onClick={openSaveDialog} disabled={!ready}
-                data-tip={ready ? "keep this definition on the Saved tab without running anything" : "select a study first"}>
-                <Save />Save as a Cohort
-              </Button>
-              <Button variant="outline" size="sm" onClick={saveDraftAsFeature} disabled={!ready}
-                data-tip={ready ? "freeze who matches these filters into a yes/no custom attribute you can chart, split and filter on" : "select a study first"}>
-                <Tag />Save as feature
-              </Button>
-            </>}
-            <Button variant="ghost" size="sm" onClick={clearDraft} data-tip="remove every filter, keeping the studies"><X />Clear All Filters</Button>
-          </div>
-          <div className="row mt-1.5">
-            {(() => {
-              const dr = parseDraft();
-              if (!dr) return null;
-              // the answer's chart names, else the vocabulary's: with no sample left the answer has no charts
-              const nameOf = chartNames(explore?.clinical || [], ctx.exploring.vocab.current.attrs);
-              // a density drag's ranges have no pill only while its chart is drawn to show them (STV-FB-3b)
-              // with no sample left the page draws no chart, so every drag's ranges are pills again
-              const drawn = new Set(explore?.draftCount === 0 ? [] : densityChartsShown((explore?.clinical || []).map((c) => c.attribute),
-                ctx.chartChecked("genomic|density"), ctx.xyCharts).map((d) => densityChartName(d.pair)));
-              return <StudyViewPills draft={dr} labelOf={nameOf} apply={applyOrSay} onIntervalEdited={ctx.addBinEdges}
-                onRemoveClause={removeDraftClause} onCustomData={showClauseData()} drawnDensity={drawn} />;
-            })()}
-          </div>
-          {exMsg && <p className="note flush mt-1.5">{exMsg}</p>}
-          {withheld}
-          {!!explore?.unknownAttributes?.length && <p className="error flush mt-1.5" data-unknown-attrs>
-            {explore.unknownAttributes.map((a) => "The clinical attribute " + a + " is not available for " + (exStudies.length === 1 ? "this study" : "these studies")).join(". ")}
-            {" — a filter on it selects nobody; remove its pill."}</p>}
-          {saving != null && <SaveCohortDialog initial={saving} onSave={confirmSave} onClose={() => setSaving(null)}
-            meta={clauses + (clauses === 1 ? " filter" : " filters") + " on " + exStudies.length + " stud" + (exStudies.length === 1 ? "y" : "ies")} />}
-          {savingFeature != null && <SaveFeatureDialog initial={savingFeature} onSave={confirmSaveFeature} onClose={() => setSavingFeature(null)}
-            meta={clauses + (clauses === 1 ? " filter" : " filters") + " on " + exStudies.length + " stud" + (exStudies.length === 1 ? "y" : "ies")} />}
-        </div>
-      );
-    })()}
-  </>;
 }
 
 export function AddChartDialog({ ctx }: { ctx: ExploreCtx }) {

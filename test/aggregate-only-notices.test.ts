@@ -13,7 +13,7 @@ register("./support/tsx-loader.mjs", import.meta.url);
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement } = await import("react");
 const { AlterationGrid, classesOf } = await import("../app/_lollipop/AlterationGrid.tsx");
-const { ExploreBar } = await import("../app/lab/explore-sections.tsx");
+const { ExploreBar } = await import("../app/lab/explore-bar.tsx");
 
 const none = { driver: 0, vus: 0 };
 const TALLY = { missense: { driver: 2123, vus: 0 }, truncating: none, inframe: none, splice: none, fusion: { driver: 0, vus: 41 }, other: none };
