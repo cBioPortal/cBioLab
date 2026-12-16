@@ -2,8 +2,8 @@
 // A study row's quick jumps, as the portal's study list has them: explore this study, start an
 // analysis of all of it, query it by gene, add custom data to it. Each acts on that study alone,
 // whatever is ticked; a click on one never ticks the row. Explore runs them in place, the homepage
-// links to them — the same icons either way. When the homepage's queries open cBioPortal, its rows
-// carry the portal's own icons instead (PortalRowActions).
+// links to them — the same icons either way. The homepage's rows carry the portal's own icons
+// instead (PortalRowActions).
 import { BookOpen, Dna, Info, PieChart } from "lucide-react";
 import { Button } from "../_ui/button";
 import { descriptionParts } from "../../lib/study-view-header.ts";
@@ -49,11 +49,12 @@ export function StudyRowActions({ id, acts }: { id: string; acts: RowActs }) {
 
 /**
  * A study row's icons as cBioPortal's query page has them (StudyList renderStudyLinks): ⓘ the
- * study's description (the study list's, read as text), the book to its PubMed record (drawn without a link when it has none, as the
- * portal draws it), and the pie to its summary on the portal (its Study View, `summary`). The
+ * study's description (the study list's, read as text), the book to its PubMed record (drawn
+ * without a link when it has none, as the portal draws it), and the pie to its summary (`summary`:
+ * here, the lab's Explore of it). The
  * portal's lock is not drawn: a study the reader may not open is not listed here at all.
  */
-export function PortalRowActions({ s, summary }: { s: { id: string; name: string; pmid?: string | null; description?: string | null }; summary: { href: string | null; tip: string } }) {
+export function PortalRowActions({ s, summary }: { s: { id: string; name: string; pmid?: string | null; description?: string | null }; summary: string }) {
   const desc = s.description ? descriptionParts(s.description).map((p) => p.text).join("").replace(/\s+/g, " ").trim() : "";
   const infoTip = desc || s.name + " has no description";
   const pmid = (s.pmid || "").trim();
@@ -67,11 +68,9 @@ export function PortalRowActions({ s, summary }: { s: { id: string; name: string
             <a href={"https://www.ncbi.nlm.nih.gov/pubmed/" + pmid} target="_blank" rel="noreferrer" data-tip="PubMed" aria-label={"Open " + s.name + " in PubMed"} onClick={stop}><BookOpen /></a>
           </Button>
         : <Button variant="ghost" size="icon-xs" className={ICON_LINE} disabled data-tip={s.name + " has no PubMed id"} aria-label={"Open " + s.name + " in PubMed"}><BookOpen /></Button>}
-      {summary.href
-        ? <Button asChild variant="ghost" size="icon-xs" className={ICON_LINE}>
-            <a href={summary.href} data-tip="View clinical and genomic data of this study" aria-label={"study summary of " + s.name} onClick={stop}><PieChart /></a>
-          </Button>
-        : <Button variant="ghost" size="icon-xs" className={ICON_LINE} disabled data-tip={summary.tip} aria-label={"study summary of " + s.name}><PieChart /></Button>}
+      <Button asChild variant="ghost" size="icon-xs" className={ICON_LINE}>
+        <a href={summary} data-tip="View clinical and genomic data of this study" aria-label={"study summary of " + s.name} onClick={stop}><PieChart /></a>
+      </Button>
     </span>
   );
 }

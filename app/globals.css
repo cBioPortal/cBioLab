@@ -1918,8 +1918,8 @@ td.camp-links { flex-direction: column; align-items: flex-start; gap: var(--s1);
 .generow.ghead .gfilter.on { color: var(--ink); }
 .generow.applied { background: var(--accent-soft); }
 
-/* cBioPortal's look, on the homepage that stands in for its query page (QUERY_PAGES=cbioportal: the
-   portal header sets data-look on <html> while it shows). From the legacy frontend's variables.scss
+/* cBioPortal's look, on the homepage that stands in for its query page (the portal header sets
+   data-look on <html> while it shows). From the legacy frontend's variables.scss
    and global.scss (Bootstrap 3 on $brand-primary #3786c2, Helvetica Neue in #333 on white, headings
    #3786c2, the right column $lightBlue) and query/styles.scss (the selector boxes, the cancer type
    list). The tokens carry it to every control drawn from them, the dialogs portalled to <body> too. Outside

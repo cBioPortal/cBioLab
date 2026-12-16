@@ -152,11 +152,7 @@ file. The checks that need no server (`check:examples`, `check:denominators`,
 tree** — the last build — not against a commit and not against production. So: rebuild before
 running it, and if the tree is dirty you are testing uncommitted code. It needs live ClickHouse
 credentials for the warehouse from `.env.local`; CI writes that file from repository secrets. The
-second database it reads is the fixture study (below), never a warehouse. Its server runs with
-`QUERY_PAGES=cbiolab`, so the homepage's Submit opens cBioLab's own Results page, which the suite
-checks through it; `scripts/e2e-query-pages.cjs` checks the way to today's cBioPortal against the
-same build restarted with `QUERY_PAGES=cbioportal`, answering the portal's pages in the browser so
-no request reaches it. The e2e scripts get
+second database it reads is the fixture study (below), never a warehouse. The e2e scripts get
 their browser from `e2e-browser.cjs` (Playwright is a devDependency; `CHROME_PATH` overrides the
 Chromium it launches).
 
