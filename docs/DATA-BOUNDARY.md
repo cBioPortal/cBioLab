@@ -195,72 +195,13 @@ peer's patients also enter the coordinator's result cache (same trust boundary a
 
 ## Aggregate-only studies
 
-`AGGREGATE_ONLY_STUDIES` and `AGGREGATE_ONLY_INSTANCES` hold a study of this deployment's own
-databases to aggregates, with no federation involved, for every reader but those granted it (below). A count can name a patient as an id does, so
-three rules apply beyond the missing methods above (`lib/aggregate-only.ts`), each where nothing can
-go round it:
+`AGGREGATE_ONLY_STUDIES` and `AGGREGATE_ONLY_INSTANCES` hold a study of this deployment's own databases
+to aggregates, with no federation involved. A count can name a patient as surely as an id does, so such
+a study has a minimum cohort and gives no small count, beyond the missing methods above. A group an
+administrator grants the study to reads it as an ordinary one.
 
-- **Identifier attributes are not there.** A clinical attribute named like an identifier
-  (`OTHER_PATIENT_ID`, `PATIENT_DISPLAY_NAME`, a report's file name) is left out by `clinicalTable`
-  and `clinicalMetaTable`, which every reader of clinical data goes through; a cohort clause on one
-  is refused. One under an unrecognised name is covered by the minimum, since its values are each
-  held by too few patients to be listed.
-- **A cohort has a minimum size**, `AGGREGATE_ONLY_MIN_COUNT` (10). `compileCohortDef` wraps the
-  compiled cohort in a check the database runs, so every statement holding the cohort carries it.
-- **Small counts are withheld from results.** Each query of an `AggregateResolver` needs a rule in
-  `RULES` saying how; a query without one is refused, so a new view answers nothing until someone
-  decides. Explore's answer goes through `lib/explore-withhold.ts`.
-- **Explore takes such a study on its own.** It adds its studies' counts up, so a sum less what the
-  other studies say alone would be the count withheld (`assertExploredAlone`). An analysis asks each
-  study apart, and may hold several.
-
-- **A download gives what the view gave.** `lib/method-data.ts` runs a view's queries again for its
-  script's data files, and withholds their rows by the same rules.
-
-Enrichment leaves out a gene with too few altered or unaltered samples in a cohort, and says how many
-it left out; its q-values are over the genes it tested. Hotspots leaves out rare changes, counts a
-codon's rare mutation types as its commonest, and refuses a gene when too few patients have it mutated,
-not mutated, mutated in the germline alone, or mutated without one of the changes drawn.
-
-Views with no rules yet, and so refused for these studies: every other one on `viewAggregate` but
-survival and overlap (genome, pathways, cancertypes, mutcompare, incidence, labs, ...).
-
-What this does not stop:
-
-- **How many have no recorded value.** A frequency needs its denominator, so "97 profiled" beside a
-  cohort of 100 says 3 were not measured. That is said of the data, not of a finding in a patient.
-- **Differencing.** Two allowed cohorts that differ by one patient give that patient away by
-  subtraction. Only a limit on, or a log of, what one reader asks would address it.
-- **Single values in a distribution.** A survival curve steps at each patient's own time, and a
-  numeric attribute's minimum, maximum and quantiles are some patient's values. They carry no id.
-- **Samples, not patients.** Enrichment, hotspots' frequencies and Explore's gene tables count samples,
-  as cBioPortal does: ten samples may be fewer than ten patients.
-
-### Who may read one at patient level
-
-An administrator grants an aggregate-only study to a **user group** at `/admin`
-(`lib/study-access-store.ts`, `db/migrations/0014_study_access.sql`). Its signed-in members then read
-that study as an ordinary one; nobody else's answers change. A group's own admins decide who is in it
-(`lib/groups.ts`), so a grant trusts them with the study.
-
-- **One decision point.** `withReaderAccess` sets the reader's studies for one request
-  (`lib/study-access.ts`), and `isAggregateOnly` and `instanceForStudy` read them. Only the study the
-  request names is opened.
-- **Closed unless asked for.** A route that does not call `withReaderAccess` answers as it does to
-  anyone, and so does everything when the grants cannot be read. The MCP server, the federation API and
-  campaigns do not call it. Nor does what keeps or sends a list of patients where others may read it:
-  cohort locks, saved features, stored id sets, matching an upload, Cell Explorer links, and groups saved
-  to cBioPortal. `test/study-access.test.ts` lists the routes that do; adding one is a decision.
-- **Never cached.** `throughCache` answers directly under a grant, so a patient-level answer is neither
-  stored for others nor replaced by the aggregates they were given.
-- **Read on every request.** Withdrawing a grant, leaving the group or disabling the user applies to the
-  next request. Grants and withdrawals are logged (`study_access_log`).
-- **Not a page's assistant.** What an assistant reads may go to a model elsewhere, so the page's tools
-  refuse while a granted study is in play (`lib/agent-access.ts`). A browser assistant that reads the
-  screen itself is outside this app's control.
-
-What a member takes away is theirs to keep safe: a download, or a link whose document names patients.
-The link opens as aggregates for anyone else, but ids written in it can be read.
+**[AGGREGATE-ONLY.md](AGGREGATE-ONLY.md) is the specification**: what is guaranteed, with the code and
+tests behind each part, what is not, and what a new view must do.
 
 ## Federation: where it stands
 

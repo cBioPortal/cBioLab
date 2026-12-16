@@ -5,7 +5,7 @@
 //      with an attribute lifted to samples; another study's are all there
 //   D3 a study that is not aggregate-only answers as it did
 //   D4 whole answers over the fixture study hold no count from 1 to 9, nor one a subtraction gives
-//      (how many have no recorded value aside: docs/DATA-BOUNDARY.md)
+//      (how many have no recorded value aside: docs/AGGREGATE-ONLY.md)
 //   D5 enrichment leaves out the genes with a small count in a cohort, and no others; the counts of the
 //      rest, and the script's data file, are the study's own (test/aggregate-only-views.test.ts, E1, E3)
 //   D6 a lollipop's counts, for several genes and minimums, are the study's own less what H1 to H4 there withhold

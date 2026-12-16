@@ -3,7 +3,8 @@
 > **Before touching federation, explore, or MCP tools, read
 > [`docs/DATA-BOUNDARY.md`](docs/DATA-BOUNDARY.md).** Patient-level data must never leave the
 > database that holds it except to a participant entitled to it. That rule outranks any feature
-> request; it is enforced by `test/boundary.test.ts` (`npm run test:boundary`), and those tests
+> request; for a study held as aggregate-only, [`docs/AGGREGATE-ONLY.md`](docs/AGGREGATE-ONLY.md) says
+> exactly what may be answered. It is enforced by `test/boundary.test.ts` (`npm run test:boundary`), and those tests
 > are mutation-verified to actually fail when the boundary is weakened.
 >
 > A gitignored `HANDOFF.local.md` beside this file, if your machine has one, holds that machine's
@@ -103,6 +104,10 @@ withdrawn by their owner — before changing how a page reads or writes its URL)
    entry there. Never add an id-returning path to `AggregateResolver` / `RemoteAggregateResolver`. A
    statement's type says what its rows may hold (`lib/sql-kinds.ts`); only `PatientLevelResolver`
    runs `PatientSql`.
+   **A study of our own held as aggregate-only promises more** ([`docs/AGGREGATE-ONLY.md`](docs/AGGREGATE-ONLY.md),
+   the specification): no cohort under the minimum, and no small count in any answer, nor one a subtraction
+   within it gives. A query with no rule for its small counts is refused; only a granted group is exempt, on
+   the routes that ask. A change to any of this edits that page in the same PR.
 11. **Results are cached** (`lib/next-cache.ts`). Only a returned value is stored: a refusal, a
    partial answer or an abandoned query must THROW, or it is served to everyone for a day. Read
    through `throughCache`, and make everything that changes the answer an argument of the cached

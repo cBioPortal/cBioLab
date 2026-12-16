@@ -9,7 +9,7 @@
 //   W6 an aggregate-only study is explored alone: beside anything else, itself included, the selection
 //      is refused, naming it, before a count is queried (the route and peers:
 //      test/explore-attributes-only-route.test.ts)
-// How many have NO recorded value may be had by subtraction (docs/DATA-BOUNDARY.md), so no case asks for it.
+// How many have NO recorded value may be had by subtraction (docs/AGGREGATE-ONLY.md), so no case asks for it.
 // Expected values are the rule's, worked by hand; test/aggregate-only-fixture.test.ts asks the same of
 // whole answers computed by a database.
 import { test, describe, after, beforeEach } from "node:test";

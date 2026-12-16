@@ -28,7 +28,7 @@ optional.
 | `STUDY_DENY` | — | study ids to exclude entirely, comma-separated |
 | `STUDY_ALLOW_RESTRICTED` | — | `1`: also serve studies named `…-consortium` or `private`, which are otherwise never routed. Only for a deployment entitled to them |
 | `AGGREGATE_ONLY_INSTANCES` / `AGGREGATE_ONLY_STUDIES` | — | connection ids (`a`, `b`) or study ids treated as aggregate-only: their patients are never listed, and views that need them are not drawn over them, except for groups an administrator grants a study at `/admin` |
-| `AGGREGATE_ONLY_MIN_COUNT` | — | the fewest patients such a study answers about (default 10): a smaller cohort is refused, a smaller count withheld ([DATA-BOUNDARY.md](DATA-BOUNDARY.md), "Aggregate-only studies") |
+| `AGGREGATE_ONLY_MIN_COUNT` | — | the fewest patients such a study answers about (default 10): a smaller cohort is refused, a smaller count withheld ([AGGREGATE-ONLY.md](AGGREGATE-ONLY.md)) |
 
 ### Local mode (`npm run local`)
 

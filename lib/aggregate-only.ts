@@ -1,5 +1,5 @@
 // What a study held as aggregate-only may answer (AGGREGATE_ONLY_STUDIES, AGGREGATE_ONLY_INSTANCES;
-// docs/DATA-BOUNDARY.md, "Aggregate-only studies"). A count can name a patient as surely as an id
+// docs/AGGREGATE-ONLY.md, the specification). A count can name a patient as surely as an id
 // does: a cohort of one, or an attribute whose every value is a patient's other id. Three rules,
 // each applied where nothing can go round it:
 //

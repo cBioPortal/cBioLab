@@ -8,7 +8,7 @@
 //      rule is refused unsent
 //   R6 query_cohort, describe_study, derive_treatment_lines, the catalog and /api/lines alike
 //   R7 a refusal in one view is that view's error; a cohort too small refuses the document, by name
-// How many have NO recorded value may be had by subtraction (docs/DATA-BOUNDARY.md), so no case asks for it.
+// How many have NO recorded value may be had by subtraction (docs/AGGREGATE-ONLY.md), so no case asks for it.
 // The warehouse is a stand-in (setChTransport). What only a database can show (R2's rows, R3's minimum
 // cohort, whole answers over a study) is test/aggregate-only-fixture.test.ts; Explore's answer (R5) is
 // test/explore-withhold.test.ts.
