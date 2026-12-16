@@ -22,4 +22,7 @@ export const mutants: Mutant[] = [
   { id: "aggregate-only-identifier", layer: "cohorts", guard: "unit", file: "lib/aggregate-only.ts",
     effect: "A cohort clause names another id of a patient.",
     find: "if (isIdentifierAttribute(attribute) && isAggregateOnly(study, db)) throw", replace: "if (false) throw" },
+  { id: "aggregate-only-explored-beside", layer: "counts", guard: "unit", file: "lib/explore-withhold.ts",
+    effect: "Explore adds an aggregate-only study to an ordinary one, and the sum gives its small counts.",
+    find: "if (held) throw new WithheldError(held.study", replace: "if (false) throw new WithheldError(held!.study" },
 ];
