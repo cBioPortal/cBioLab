@@ -6,6 +6,7 @@ server.log
 nohup.out
 *.png
 !docs/diagrams/*.png
+!public/*.png
 mcp.log
 server-*.log
 HANDOFF.local.md

@@ -50,8 +50,10 @@ function portalProblem(ids: string[], held: Record<string, PortalHold | undefine
   return null;
 }
 
-export function QueryFlow({ initial, onStudies, explore = true, portal = false, atForm = false, className }: {
+export function QueryFlow({ initial, onStudies, explore = true, portal = false, atForm = false, aboveList, className }: {
   initial: ResultsTarget;
+  /** a notice above the study list (the portal's aboveStudyListBlurb: its AACR GENIE pointer) */
+  aboveList?: React.ReactNode;
   /** open at the query form, the studies folded (the Results page's "Modify query") */
   atForm?: boolean;
   /** "Submit Query" and "Explore Selected Studies" open cBioPortal's Results page and Study View */
@@ -114,6 +116,7 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
       <QueryGenesDialog target={asking} names={names} onClose={() => setAsking(null)} portal={held} />
       {header}
       {filterPills}
+      {aboveList}
       <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples"
         actions={(id) => <StudyRowActions id={id} acts={{
           explore: { title: "explore " + id + " — its summary, on its own", href: exploreHref([id]) },

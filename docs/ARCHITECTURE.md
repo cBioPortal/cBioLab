@@ -438,7 +438,11 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   and its Results page at `PORTAL_URL`, the query sent as the portal's own query page sends it
   (`lib/legacy-link.ts` `legacyStudyView`, `legacyResultsSubmit`; a user-defined case list as its
   samples, a query too long for a link posted to `/results`), without this Results page's 12-gene limit
-  nor the gene editor's 30 entries; `cbiolab`, the lab's Explore and `/portal/results`. One study chooser serves it, Explore's picker and
+  nor the gene editor's 30 entries; `cbiolab`, the lab's Explore and `/portal/results`. With the portal's pages it also wears the portal's frame
+  (`lib/portal-frame.ts`, `app/_home/portal-frame.tsx`, `SiteHeader`'s `portal`): cBioPortal's logo and
+  header links, a `HOMEPAGE_BLURB`, a right column of its Example Queries and, on cbioportal.org, its
+  AACR GENIE notice; cBioLab's own Saved work, Clear cache and light/dark switch are not shown, and the
+  page is held light. One study chooser serves it, Explore's picker and
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
   data Filters, the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,

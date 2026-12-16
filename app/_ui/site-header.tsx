@@ -3,7 +3,10 @@
 // the same order, a page's own tools (its assistant menu), "Copy link" on a page that keeps its state
 // in its URL, "Saved work", "Clear cache", the light/dark switch and the sign-in. "Saved work"
 // opens the saved-work manager over the page (app/_saved); its link is the same manager as a page.
-import { useState } from "react";
+// On the homepage of a deployment whose queries open today's cBioPortal it is the portal's header
+// instead (`portal`): its logo and its links (lib/portal-frame.ts), the sign-in, and none of
+// cBioLab's own tools — no Saved work, Clear cache or light/dark switch, and the page held light.
+import { useEffect, useState } from "react";
 import { Bookmark, Loader2, RotateCcw } from "lucide-react";
 import LoginButton from "../lab/login-button.tsx";
 import { Button } from "./button";
@@ -14,6 +17,7 @@ import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 import { useLinkedPage } from "../_links/use-link.ts";
 import { CopyLinkButton } from "../_links/copy-link.tsx";
+import { portalNav } from "../../lib/portal-frame.ts";
 
 const LINKS = [
   ["studies", "/", "studies"],
@@ -52,7 +56,28 @@ function ClearCacheButton() {
   );
 }
 
-export function SiteHeader({ page, current, onLink, children }: {
+/** cBioPortal's own header (PortalHeader.tsx): its logo, home here, and its links, on the portal */
+function PortalHeader({ base }: { base: string }) {
+  // the portal has no dark scheme: hold this page light while it shows, the reader's stored choice untouched
+  useEffect(() => {
+    const html = document.documentElement, was = html.getAttribute("data-theme");
+    html.setAttribute("data-theme", "light");
+    return () => { if (was) html.setAttribute("data-theme", was); else html.removeAttribute("data-theme"); };
+  }, []);
+  return (
+    <header className="portal-header">
+      <h1 className="m-0 mr-2 shrink-0"><a href="/" aria-label="cBioPortal for Cancer Genomics, home">
+        <img src="/cbioportal_logo.png" alt="cBioPortal for Cancer Genomics" width={159} height={36} className="block h-9 w-auto" />
+      </a></h1>
+      <nav aria-label="cBioPortal" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+        {portalNav(base).map((l) => <a key={l.label} className="toplink" href={l.href}>{l.label}</a>)}
+      </nav>
+      <LoginButton />
+    </header>
+  );
+}
+
+export function SiteHeader({ page, current, onLink, portal, children }: {
   /** which page this is, beside the name */
   page: string;
   /** the link this page is, marked as the current one */
@@ -61,7 +86,14 @@ export function SiteHeader({ page, current, onLink, children }: {
   onLink?: (link: SiteLink) => boolean;
   /** the page's own tools, before the sign-in */
   children?: React.ReactNode;
+  /** cBioPortal's header instead, its links on the portal at this address (lib/portal-frame.ts portalBase) */
+  portal?: string;
 }) {
+  if (portal) return <PortalHeader base={portal} />;
+  return <AppHeader page={page} current={current} onLink={onLink}>{children}</AppHeader>;
+}
+
+function AppHeader({ page, current, onLink, children }: { page: string; current?: SiteLink | "saved"; onLink?: (link: SiteLink) => boolean; children?: React.ReactNode }) {
   const saved = useSaved();
   useOpenSavedFromUrl();
   // a local instance (npm run local) imports its own studies
