@@ -37,4 +37,7 @@ export const mutants: Mutant[] = [
   { id: "aggregate-only-download-raw", layer: "statistics", guard: "aggregate-only-views", file: "lib/method-data.ts",
     effect: "A view's data file holds the small counts the view withheld, or runs a query it was refused.",
     find: "const held = isAggregateOnly(study, conn.db);", replace: "const held = false;" },
+  { id: "aggregate-only-explored-beside", layer: "counts", guard: "unit", file: "lib/explore-withhold.ts",
+    effect: "Explore adds an aggregate-only study to an ordinary one, and the sum gives its small counts.",
+    find: "if (held) throw new WithheldError(held.study", replace: "if (false) throw new WithheldError(held!.study" },
 ];

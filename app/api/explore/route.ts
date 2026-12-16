@@ -5,7 +5,7 @@ import { studyRouting, carriesPatientIds, instanceForStudy } from "../../../lib/
 import { peerForStudy, remoteFacets } from "../../../lib/federation-remote.ts";
 import { TREATMENT_EVENT } from "../../../lib/treatment-tables.ts";
 import { mergeExplore } from "../../../lib/explore.ts";
-import { withholdExplore } from "../../../lib/explore-withhold.ts";
+import { assertExploredAlone, withholdExplore } from "../../../lib/explore-withhold.ts";
 import { PRIMARY, withChContext, ensureChContext, withoutFailedQueries } from "../../../lib/ch.ts";
 import { pack, throughCache, cacheVersion, resultEntry } from "../../../lib/next-cache.ts";
 import { studyProfilesMany, resolveStudy } from "../../../lib/analysis.ts";
@@ -65,6 +65,8 @@ async function exploreFor(body: any) {
     throw new Error("Explore cannot reach " + unreachable.join(", ") +
       " — no local connection and no federation peer configured for it. Deselect it to continue.");
   const connByStudy = new Map(studies.map((s) => [s, routing.get(s) || PRIMARY]));
+  // a peer's study is in no database of ours, whatever connByStudy falls back to
+  assertExploredAlone(studies.map((s) => ({ study: s, db: peers.has(s) ? "" : connByStudy.get(s)!.db })));
   // An explicit patient list must not be compiled into SQL for an instance that
   // is not entitled to patient-level data — the ids would cross the boundary
   // inside the query text (and, being study-scoped, could never match there).

@@ -1,22 +1,29 @@
 // Explore's answer for an aggregate-only study (withholdExplore): with the minimum at 10, nothing in it
 // is a count from 1 to 9, and none is had by taking what is listed from a total given beside it.
-//   W1 no selected study aggregate-only: the answer as it was; one of several: withheld, and said to be
+//   W1 no selected study aggregate-only: the answer as it was; one of several (which W6
+//      refuses first): withheld all the same, and said to be
 //   W2 values, NA and bars: small ones go, with more when what is missing would itself be small
 //   W3 genes, gene charts: altered, profiled, altered off-panel, and profiled less altered
 //   W4 events, case lists, data types, treatments, derived buckets, charts, frequency tables
 //   W5 the sizes of the selection itself
+//   W6 an aggregate-only study is explored alone: beside anything else, itself included, the selection
+//      is refused, naming it, before a count is queried (the route and peers:
+//      test/explore-attributes-only-route.test.ts)
 // How many have NO recorded value may be had by subtraction (docs/DATA-BOUNDARY.md), so no case asks for it.
 // Expected values are the rule's, worked by hand; test/aggregate-only-fixture.test.ts asks the same of
 // whole answers computed by a database.
-import { test, describe } from "node:test";
+import { test, describe, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import type { ChConn } from "../lib/ch.ts";
 import type { ClinicalFacet, ExploreResult } from "../lib/types.ts";
 
 process.env.CLICKHOUSE_URL = "http://primary.invalid";
 process.env.CLICKHOUSE_DB = "agg_a";
 for (const k of ["CLICKHOUSE2_URL", "AGGREGATE_ONLY_INSTANCES", "AGGREGATE_ONLY_MIN_COUNT"]) delete process.env[k];
 process.env.AGGREGATE_ONLY_STUDIES = "agg_s";
-const { withholdExplore } = await import("../lib/explore-withhold.ts");
+const { assertExploredAlone, withholdExplore } = await import("../lib/explore-withhold.ts");
+const { buildExploreFederated } = await import("../lib/explore.ts");
+const { PRIMARY, setChTransport } = await import("../lib/ch.ts");
 
 const AGG = [{ study: "agg_s", db: "agg_a" }], OPEN = [{ study: "open_s", db: "agg_a" }];
 /** 100 patients, one sample each */
@@ -158,5 +165,46 @@ describe("W5 the selection's own size", () => {
     const r = withheld({ totals: { patients: 6, samples: 6 }, studyBreakdown: [{ study: "agg_s", n: 6, instance: "a", instanceLabel: "a" }] });
     safe([r.totals?.patients ?? 0, r.totals?.samples ?? 0]);
     safe((r.studyBreakdown || []).map((s) => s.n));
+  });
+});
+
+describe("W6 explored alone", () => {
+  const OTHER = { id: "other", url: "http://other.invalid", user: "u", password: "p", db: "agg_other", label: "other" } as ChConn;
+  let sent: string[] = [];
+  setChTransport(async ({ query }) => { sent.push(query); return JSON.stringify({ meta: [], data: [], rows: 0 }); });
+  after(() => setChTransport(null));
+  beforeEach(() => { sent = []; process.env.AGGREGATE_ONLY_STUDIES = "agg_s agg_t"; delete process.env.AGGREGATE_ONLY_INSTANCES; });
+  after(() => { process.env.AGGREGATE_ONLY_STUDIES = "agg_s"; delete process.env.AGGREGATE_ONLY_INSTANCES; });
+
+  /** a study named o_* is on the other connection, the rest on the primary */
+  const connOf = (study: string) => study.startsWith("o_") ? OTHER : PRIMARY;
+  const guard = (studies: string[]) => assertExploredAlone(studies.map((study) => ({ study, db: connOf(study).db })));
+  const explore = (studies: string[]) => buildExploreFederated({ studies, profilesByStudy: new Map(), connByStudy: new Map(studies.map((s) => [s, connOf(s)])) });
+
+  // [the selection, the studies the refusal may name (none: answered), the whole connection held]
+  const CASES: [string, string[], string[], string?][] = [
+    ["before an ordinary study", ["agg_s", "open_s"], ["agg_s"]],
+    ["after an ordinary study", ["open_s", "agg_s"], ["agg_s"]],
+    ["last of three", ["open_s", "o_s", "agg_s"], ["agg_s"]],
+    ["beside another aggregate-only study", ["agg_s", "agg_t"], ["agg_s", "agg_t"]],
+    ["beside itself", ["agg_s", "agg_s"], ["agg_s"]],
+    ["by its connection, after another connection's study", ["o_s", "open_s"], ["open_s"], "a"],
+    ["alone", ["agg_s"], []],
+    ["alone, by its connection", ["open_s"], [], "a"],
+    ["ordinary studies", ["open_s", "open_t", "o_s"], []],
+    ["ordinary studies of a connection not held", ["o_s", "o_t"], [], "a"],
+  ];
+  for (const [name, studies, held, instances] of CASES) test("W6 " + name + (held.length ? ": refused" : ": answered"), async () => {
+    if (instances) { process.env.AGGREGATE_ONLY_INSTANCES = instances; process.env.AGGREGATE_ONLY_STUDIES = ""; }
+    if (!held.length) {
+      guard(studies);
+      assert.deepEqual((await explore(studies)).studies ?? studies, studies);
+      assert.ok(sent.length > 0);
+      return;
+    }
+    const names = (e: unknown) => /aggregate-only/.test((e as Error).message) && held.some((h) => (e as Error).message.includes(h)) && !studies.some((s) => !held.includes(s) && (e as Error).message.includes(s));
+    assert.throws(() => guard(studies), names);
+    await assert.rejects(explore(studies), names);
+    assert.deepEqual(sent, [], "refused before any statement");
   });
 });

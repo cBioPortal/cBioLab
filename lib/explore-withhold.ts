@@ -2,7 +2,7 @@
 // A list whose entries add up to a total shown beside it also loses the next smallest entry while
 // what it has lost is itself small: the total less the rest would otherwise give the count away.
 // Lists that need not add up (genes, event types) lose their small entries alone.
-import { dropSmall, isAggregateOnly, isSmall, minCount } from "./aggregate-only.ts";
+import { dropSmall, isAggregateOnly, isSmall, minCount, WithheldError } from "./aggregate-only.ts";
 import type { ClinicalFacet, ExploreResult } from "./types.ts";
 
 function clinicalFacet(f: ClinicalFacet, min: number): ClinicalFacet {
@@ -15,6 +15,15 @@ function clinicalFacet(f: ClinicalFacet, min: number): ClinicalFacet {
   }
   const { naCount, ...rest } = f;
   return { ...rest, ...(f.bins ? { bins: dropSmall(f.bins, (b) => b.count, min) } : {}), ...(naCount != null && !isSmall(naCount, min) ? { naCount } : {}) };
+}
+
+/**
+ * Refuses a selection that holds an aggregate-only study and anything beside it. Explore adds its
+ * studies' counts up, so the sum less what the others say alone would be the count withheld here.
+ */
+export function assertExploredAlone(studies: { study: string; db: string }[]): void {
+  const held = studies.length > 1 ? studies.find((s) => isAggregateOnly(s.study, s.db)) : undefined;
+  if (held) throw new WithheldError(held.study + " is aggregate-only, so it is explored on its own: counts added up over several studies would give its small ones away. Deselect it, or the others");
 }
 
 /** The answer as it is when none of `studies` is aggregate-only. */

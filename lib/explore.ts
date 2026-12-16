@@ -134,7 +134,7 @@ const GENE_FACET_LIMIT = 6;
 import { isClinicalLeaf } from "./types.ts";
 import { finiteSql } from "./sql-number.ts";
 import { isAggregateOnly } from "./aggregate-only.ts";
-import { withholdExplore } from "./explore-withhold.ts";
+import { assertExploredAlone, withholdExplore } from "./explore-withhold.ts";
 import { chartBinSettings, chartOrder, chartPriority } from "./study-view-config.ts";
 import { gisticQValues, withQValues } from "./study-view-gene-tables.ts";
 
@@ -964,7 +964,11 @@ export interface ExploreFederatedArgs {
 
 /** One context for the whole federated request, so pass 2 can still see pass 1's cohorts. */
 export function buildExploreFederated(args: ExploreFederatedArgs): Promise<ExploreResult> {
-  return ensureChContext(async () => withSampleLevel(await conflictingLevels(args.studies, args.connByStudy), async () => withholdExplore(await buildExploreFederatedInner(args), args.studies.map((s) => ({ study: s, db: (args.connByStudy?.get(s) || PRIMARY).db })))));
+  const held = args.studies.map((s) => ({ study: s, db: (args.connByStudy?.get(s) || PRIMARY).db }));
+  return ensureChContext(async () => {
+    assertExploredAlone(held);
+    return withSampleLevel(await conflictingLevels(args.studies, args.connByStudy), async () => withholdExplore(await buildExploreFederatedInner(args), held));
+  });
 }
 
 /**
