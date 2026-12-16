@@ -447,7 +447,7 @@ async function main() {
   // setParamsFromLocalStorage): localStorage.legacyStudySubmission read once and removed, its studies
   // added to the address's, its samples the query form's user-defined case list by sample; an
   // unreadable one said in an alert and removed all the same; with none, nothing said or chosen
-  const handoverName = "the Study View's hand-over: its studies selected and its samples as a user-defined case list, read once; an unreadable one said";
+  const handoverName = "the Study View's hand-over: its studies selected and its samples as a user-defined case list (theirs alone: not for another selection), read once; an unreadable one said";
   try {
     const UNREAD = "The query handed over by the Study View could not be read";
     /** set the key (or remove it, for null) on the app's origin, then load `path` afresh and wait for the study list */
@@ -481,6 +481,18 @@ async function main() {
     one.caseSet = await caseSet();
     one.byPatient = await dlg.getByRole("radio", { name: "By patient ID" }).isChecked({ timeout: 5000 }).catch(() => null);
     one.box = await dlg.getByLabel("Enter case IDs").inputValue({ timeout: 5000 }).catch(() => null);
+    // H4: the case list is the hand-over's studies' alone: Modify, add another study, and the form
+    // starts from that selection's own case set, not from samples of the studies handed over
+    const listed = new Set(((await (await fetch(BASE + "/api/studies")).json()).studies || []).map((s) => s.id));
+    const other = [SECOND, ...listed].find((id) => id !== STUDY && listed.has(id));
+    const four = { other: other || "none: the list holds no second study" };
+    if (other) {
+      await page.locator("button.modifystudies").click();
+      await page.getByLabel("search studies").fill(other);
+      await page.locator("label.study-row:not(.study-group):not(.study-head)").filter({ hasText: other }).first().locator("button[role=checkbox]").click();
+      await page.getByLabel("search studies").fill("");
+      four.caseSet = await caseSet();
+    }
     // H2: a hand-over that is not JSON
     await handOver("{", "/");
     await page.waitForFunction((w) => [...document.querySelectorAll("[role=alert]")].some((a) => a.textContent.trim().startsWith(w)), UNREAD, { timeout: 30000 }).catch(() => {});
@@ -492,10 +504,10 @@ async function main() {
     three.caseSet = await caseSet();
     ok(handoverName, one.key === null && one.address === STUDY && /^1 study selected\b/.test(one.count) && one.ticked.length === 1 &&
       (one.ticked[0] || "").endsWith("(" + STUDY + ")") && one.alerts.length === 0 && /User-defined Case List/.test(one.caseSet) &&
-      one.byPatient === false && one.box === ids.join("\n") &&
+      one.byPatient === false && one.box === ids.join("\n") && !!four.caseSet && !/User-defined Case List/.test(four.caseSet) &&
       two.alerts.length > 0 && two.key === null &&
       three.alerts.length === 0 && three.key === null && !/User-defined Case List/.test(three.caseSet),
-      JSON.stringify({ one, two, three }));
+      JSON.stringify({ one, two, three, four }));
   } catch (e) { ok(handoverName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   ok("no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));

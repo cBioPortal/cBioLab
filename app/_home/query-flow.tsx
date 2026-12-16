@@ -74,8 +74,11 @@ export function QueryFlow({ initial, onStudies, explore = true, atForm = false, 
   // a row's icons, the portal's own: its description, its PubMed record, and its summary (here, the lab's Explore of it)
   const byId = new Map(studies.map((s) => [s.id, s] as const));
   const rowActions = (id: string) => <PortalRowActions s={byId.get(id) || { id, name: id }} summary={exploreHref([id])} />;
-  // the page's own profiles and case set, while it is the same studies being queried
-  const target = { studies: chosen, filters, query: genes, options: sameStudies(chosen, initial.studies) ? initial.options : undefined, caseIds: initial.caseIds };
+  // the page's own profiles and case set, and the hand-over's case list, while it is the same studies
+  // being queried as when it started (the homepage's `initial` follows its address, which follows the selection)
+  const [started] = useState(initial.studies);
+  const same = sameStudies(chosen, started);
+  const target = { studies: chosen, filters, query: genes, options: same ? initial.options : undefined, caseIds: same ? initial.caseIds : undefined };
 
   if (querying && chosen.length) return (
     <section data-tw className={cn("query-box rounded-lg border bg-card px-4.5 py-4", className)} aria-label="query the selected studies">
