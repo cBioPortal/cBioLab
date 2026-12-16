@@ -137,7 +137,7 @@ async function main() {
 
   // the portal's frame (lib/portal-frame.ts): its header and links, none of cBioLab's own tools, the
   // page held light under a dark system scheme, Example Queries on the portal, and the GENIE notice
-  const frameName = "the portal's frame: its header and links, no Saved work, Clear cache or dark mode, Example Queries, the GENIE notice";
+  const frameName = "the portal's frame: its header and links, no Saved work, Clear cache or dark mode (but a local instance's import, and ?saved= opening the manager), Example Queries, the GENIE notice";
   try {
     const dark = await browser.newContext({ viewport: { width: 1400, height: 1000 }, colorScheme: "dark" });
     const fp = await dark.newPage();
@@ -152,13 +152,21 @@ async function main() {
       genie: document.querySelector(".genie-notice")?.textContent || "",
     }));
     const logo = await (await fetch(BASE + "/cbioportal_logo.png")).arrayBuffer();
+    // what the portal's header keeps of cBioLab's: a local instance's "import data" (/api/import answers
+    // only there, CBIOLAB_LOCAL=1), and ?saved=<tab> opening the saved-work manager, the parameter then dropped
+    const local = (await fetch(BASE + "/api/import")).status === 200;
+    const imports = await fp.locator("header a[href='/import']").count();
+    await fp.goto(BASE + "/?saved=cohorts", { waitUntil: "domcontentloaded" });
+    const savedOpen = await fp.locator("[role=tablist][aria-label='saved work']").waitFor({ timeout: 30000 }).then(() => true, () => false);
+    const savedDropped = !new URL(fp.url()).searchParams.has("saved");
     await dark.close();
     const labels = got.nav.map((n) => n[0]);
     ok(frameName, got.logo === "cBioPortal for Cancer Genomics" && logo.byteLength > 1000 && got.own === 0 && got.theme === "light" &&
+      imports === (local ? 1 : 0) && savedOpen && savedDropped &&
       JSON.stringify(labels) === JSON.stringify(["Data Sets", "Web API", "Tutorials/Webinars", "FAQ", "News", "Visualize Your Data", "About", "Roadmap", "cBioPortal Installations", "Chat", "Donate"]) &&
       got.nav[0][1] === PORTAL + "/datasets" && got.examples.length === 10 && got.examples.every((h) => h.startsWith(PORTAL + "/")) &&
       /^Looking for AACR Project GENIE, the largest public clinicogenomic cancer dataset\? It's available here\./.test(got.genie),
-      JSON.stringify({ ...got, examples: got.examples.length, logo: logo.byteLength }));
+      JSON.stringify({ ...got, examples: got.examples.length, logo: logo.byteLength, local, imports, savedOpen, savedDropped }));
   } catch (e) { ok(frameName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the portal's Data type filter (lib/data-type-filter.ts): its rows with the studies and samples
