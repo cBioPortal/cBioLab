@@ -438,7 +438,7 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   samples, a query too long for a link posted to `/results`), without this Results page's 12-gene limit
   nor the gene editor's 30 entries; `cbiolab`, the lab's Explore and `/portal/results`. One study chooser serves it, Explore's picker and
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
-  data Filters, quick select, select all, rows with their quick-jump icons in `study-actions.tsx`),
+  data Filters, the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,
   in the dialog or in place).
 - **WebMCP (`lib/webmcp.ts`)** — every page's tools for the researcher's assistant in the

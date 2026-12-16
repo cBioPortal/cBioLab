@@ -155,6 +155,30 @@ async function main() {
       genes === 55 && chosen.trim() === "General: Notch signaling (55 genes)" && !capped, JSON.stringify({ start, n: options.length, genes, chosen, capped }));
   } catch (e) { ok(listsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
+  // quick select, cbioportal.org's buttons by default (lib/quick-select.ts): "TCGA PanCancer Atlas
+  // Studies" selects every listed study whose id holds pan_can_atlas, in place of the selection;
+  // the row is hidden while a search narrows the list, as the portal's is
+  const quickName = "quick select: cbioportal.org's buttons, a click replaces the selection, hidden while searching";
+  try {
+    const list = await (await fetch(BASE + "/api/studies")).json();
+    const pan = (list.studies || list).map((s) => s.id).filter((id) => id.includes("pan_can_atlas"));
+    await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
+    await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+    const labels = await page.locator("section[aria-label='choose studies'] button", { hasText: /^(TCGA PanCancer Atlas Studies|Curated set of non-redundant studies)$/ }).allInnerTexts();
+    const button = page.getByRole("button", { name: "TCGA PanCancer Atlas Studies", exact: true });
+    let picked = null;
+    if (pan.length) {
+      await button.click();
+      await page.waitForFunction(() => /studies=/.test(location.search) && !new URLSearchParams(location.search).get("studies").split(",").some((s) => !s.includes("pan_can_atlas")), null, { timeout: 10000 });
+      picked = new URLSearchParams(new URL(page.url()).search).get("studies").split(",");
+    }
+    await page.getByLabel("search studies").fill("breast");
+    await page.waitForTimeout(500);
+    const hidden = !(await button.count());
+    ok(quickName, labels.length === 2 && hidden && (!pan.length || (picked.length === pan.length && picked.every((id) => pan.includes(id)))),
+      JSON.stringify({ labels, pan: pan.length, picked: picked && picked.length, hidden }));
+  } catch (e) { ok(quickName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
   // Submit Query: 13 genes, the portal's default profiles and case set, as its own link
   const submitName = "Submit Query opens cBioPortal's OncoPrint with 13 genes, the profiles and the case set";
   try {

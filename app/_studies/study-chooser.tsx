@@ -10,12 +10,9 @@ import { Choice } from "../_ui/choice.tsx";
 import { StudySearch, StudyRows, filterStudies } from "./study-list.tsx";
 import type { StudyInfo } from "../lab/use-catalogs.ts";
 import { selectionStats, type CountUnit } from "../../lib/study-selection-stats.ts";
+import { parseQuickSelect, quickSelectStudies } from "../../lib/quick-select.ts";
+import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { cn } from "../../lib/cn";
-
-/** the quick selects: a named set of studies, by a test on each */
-const QUICK: [string, string, (s: StudyInfo) => boolean][] = [
-  ["TCGA PanCancer Atlas", "every TCGA PanCancer Atlas study: one pipeline, so their expression can be compared across studies", (s) => /pan_can_atlas/.test(s.id)],
-];
 
 export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, className }: {
   studies: StudyInfo[];
@@ -34,6 +31,8 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   unit?: CountUnit;
   className?: string;
 }) {
+  const quickEnv = usePublicEnv().QUICK_SELECT_BUTTONS;
+  const quick = useMemo(() => parseQuickSelect(quickEnv), [quickEnv]);
   const [ownQuery, setOwnQuery] = useState("");
   const [ownCaps, setOwnCaps] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState<string | null>(null);
@@ -79,16 +78,21 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
       <div className="min-w-0">
         <StudySearch query={q} onQuery={onQuery ?? setOwnQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length} />
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted-foreground">Quick select:</span>
-          {QUICK.map(([label, why, test]) => {
-            const ids = studies.filter(test).map((s) => s.id);
-            const tooMany = addAllLimit != null && new Set([...selected, ...ids]).size > addAllLimit;
-            return (
-              <Button key={label} variant="outline" size="xs" className={CHIP} disabled={!ids.length || tooMany}
-                data-tip={tooMany ? "this would select more than " + addAllLimit + " studies" : why}
-                onClick={() => union(ids)}>{label} ({ids.length})</Button>
-            );
-          })}
+          {/* the portal's quick select (lib/quick-select.ts), shown, as there, while no search or filter narrows the list */}
+          {quick.error && <span className="text-sm text-destructive">{quick.error}</span>}
+          {!q.trim() && !c.size && quick.buttons.length > 0 && <>
+            <span className="text-sm text-muted-foreground">Quick select:</span>
+            {quick.buttons.map((b) => {
+              const ids = quickSelectStudies(b, hits.map((h) => h.id));
+              const tooMany = addAllLimit != null && ids.length > addAllLimit;
+              return (
+                <Button key={b.label} variant="outline" size="xs" className={CHIP} disabled={!ids.length || tooMany}
+                  data-tip={!ids.length ? "none of its studies is listed here" : tooMany ? "this would select more than " + addAllLimit + " studies"
+                    : (b.tip ? b.tip + " — " : "") + "selects the " + ids.length + " stud" + (ids.length === 1 ? "y" : "ies") + " listed that it names, in place of the selection"}
+                  onClick={() => onChange(ids)}>{b.label}</Button>
+              );
+            })}
+          </>}
           {/* the side list is hidden on a narrow page, so the type filter is a select there */}
           <Choice title="cancer type" className="max-w-56 lg:hidden" value={type ?? ""} onChange={(v) => setType(v || null)}
             options={[["", "all cancer types"], ...types.map(([t, n]) => [t, t + " (" + n + ")"] as const)]} />
