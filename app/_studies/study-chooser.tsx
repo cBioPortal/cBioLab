@@ -14,11 +14,13 @@ import { parseQuickSelect, quickSelectStudies } from "../../lib/quick-select.ts"
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { DataTypeFilter } from "./data-type-filter.tsx";
 import { hasDataTypes, type DataTypeId } from "../../lib/data-type-filter.ts";
+import { groupStudies, priorityGroups } from "../../lib/study-groups.ts";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../_ui/dialog";
 import { cn } from "../../lib/cn";
 
 const NO_CAPS = new Set<string>();
 
-export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, className }: {
+export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, grouped = false, className }: {
   studies: StudyInfo[];
   /** the study list is still loading: the chooser stands as a skeleton of itself */
   loading?: boolean;
@@ -35,10 +37,13 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   unit?: CountUnit;
   /** cBioPortal's "Data type" filter (data-type-filter.tsx) in place of the data Filters */
   dataTypes?: boolean;
+  /** the rows under the deployment's priority groups and then their cancer types, each with its Select All, every one drawn (lib/study-groups.ts) */
+  grouped?: boolean;
   className?: string;
 }) {
-  const quickEnv = usePublicEnv().QUICK_SELECT_BUTTONS;
-  const quick = useMemo(() => parseQuickSelect(quickEnv), [quickEnv]);
+  const env = usePublicEnv();
+  const quick = useMemo(() => parseQuickSelect(env.QUICK_SELECT_BUTTONS), [env.QUICK_SELECT_BUTTONS]);
+  const priority = useMemo(() => priorityGroups(env.PRIORITY_STUDIES), [env.PRIORITY_STUDIES]);
   const [ownQuery, setOwnQuery] = useState("");
   const [ownCaps, setOwnCaps] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState<string | null>(null);
@@ -88,6 +93,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
           {/* the portal's quick select (lib/quick-select.ts), shown, as there, while no search or filter narrows the list */}
           {quick.error && <span className="text-sm text-destructive">{quick.error}</span>}
+          {grouped && priority.error && <span className="text-sm text-destructive">{priority.error}</span>}
           {!q.trim() && !c.size && !typesTicked.length && quick.buttons.length > 0 && <>
             <span className="text-sm text-muted-foreground">Quick select:</span>
             {quick.buttons.map((b) => {
@@ -109,6 +115,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
           <Button variant="ghost" size="xs" className={CHIP} disabled={!selected.length} onClick={() => onChange([])}>clear selection</Button>
         </div>
         <StudyRows hits={hits} selected={selected} actions={actions} unit={unit}
+          groups={grouped ? groupStudies(hits, priority.groups) : undefined} onSelect={onChange}
           onToggle={(id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])}
           selectAll={{
             label: "Select all " + hits.length.toLocaleString() + " listed",
@@ -151,17 +158,51 @@ function StudyChooserSkeleton({ className }: { className?: string }) {
 
 /**
  * cBioPortal's count line (StudySelectorStats): "N studies available (M samples)", or "N studies
- * selected (M samples)" with Deselect all; its numbers as it writes them, without separators
+ * selected (M samples)" with Deselect all; its numbers as it writes them, without separators. With
+ * `onShow`, the "selected" line is a link to the selected studies alone, as the portal's is.
  */
-export function SelectionStats({ studies, selected, onClear, loading }: { studies: StudyInfo[]; selected: string[]; onClear?: () => void; loading?: boolean }) {
+export function SelectionStats({ studies, selected, onClear, onShow, loading }: { studies: StudyInfo[]; selected: string[]; onClear?: () => void; onShow?: () => void; loading?: boolean }) {
   if (loading) return <span data-tw className="skeleton inline-block h-4 w-56 align-middle" role="status" aria-label="counting studies" />;
   const st = selectionStats(studies, selected, "samples");
+  const words = <><strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples)</>;
+  const sum = "the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples; a sample in two studies counts twice";
   return (
     <span data-tw className="inline-flex flex-wrap items-baseline gap-x-2 text-md">
-      <span data-tip={"the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples; a sample in two studies counts twice"}>
-        <strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples)
-      </span>
+      {onShow && st.verb === "selected"
+        ? <Button variant="link" size="inline" className="showselected font-normal text-foreground" data-tip={"list the selected studies alone — " + sum} onClick={onShow}><span>{words}</span></Button>
+        : <span data-tip={sum}>{words}</span>}
       {onClear && st.verb === "selected" && <Button variant="link" size="inline" onClick={onClear}>Deselect all</Button>}
     </span>
+  );
+}
+
+/**
+ * The selected studies alone, as the portal's count opens them (CancerStudySelector's "Selected
+ * Studies" window, StudyList showSelectedStudiesOnly): the studies selected when it opened stay
+ * listed while their boxes are cleared, so one cleared by mistake can be ticked again; "Deselect
+ * all" clears the selection and closes it.
+ */
+export function SelectedStudiesDialog({ open, onClose, studies, selected, onChange, unit, actions }: {
+  open: boolean; onClose: () => void;
+  studies: StudyInfo[]; selected: string[]; onChange: (ids: string[]) => void;
+  unit?: CountUnit; actions?: (id: string) => React.ReactNode;
+}) {
+  // the studies as they were when it opened (the portal caches its view so they "do not disappear immediately when deselected")
+  const [shown, setShown] = useState<string[]>([]);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) { setWasOpen(open); if (open) setShown(selected); }
+  const byId = new Map(studies.map((s) => [s.id, s] as const));
+  const rows = shown.map((id) => byId.get(id)).filter((s): s is StudyInfo => !!s);
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent data-tw aria-describedby={undefined} className="gap-3 sm:max-w-3xl" data-selected-studies>
+        <DialogHeader><DialogTitle className="text-base">Selected Studies</DialogTitle></DialogHeader>
+        <div><Button variant="link" size="inline" onClick={() => { onChange([]); onClose(); }}>Deselect all</Button></div>
+        <div className="max-h-[60vh] overflow-y-auto">
+          <StudyRows hits={rows} selected={selected} unit={unit} actions={actions}
+            onToggle={(id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])} />
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

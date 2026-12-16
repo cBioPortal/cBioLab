@@ -20,6 +20,8 @@ export type StudyInfo = {
   access?: StudyAccess;
   /** whether the cBioPortal at PORTAL_URL holds it (lib/legacy-link.ts portalHold) */
   portal?: PortalHold;
+  /** its PubMed ids (comma-separated), when it records any */
+  pmid?: string | null;
   /** its counts for the query page's Data type filter (lib/data-type-filter.ts) */
   dataTypes?: Typed["dataTypes"];
 };

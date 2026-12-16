@@ -8,12 +8,15 @@
 // The homepage holds it full width and keeps the selection in its URL (but not whether the form is
 // open: that is the page's state, not the document's); the Results page's "Modify query" opens it in a
 // dialog at the form, with what the page queried and the page's genes, and without the way into
-// Explore. A row's query icon still asks for its one study in the gene dialog.
+// Explore. The list is grouped as the portal's is (lib/study-groups.ts), and its count opens the
+// selected studies alone. A row's icons are the portal's own (info, PubMed, its summary) when the
+// queries open cBioPortal; otherwise cBioLab's quick jumps, whose query icon asks for its one study
+// in the gene dialog.
 import { useState } from "react";
 import { BookOpen, Dna, LayoutDashboard } from "lucide-react";
 import { Button } from "../_ui/button";
-import { StudyChooser, SelectionStats } from "../_studies/study-chooser.tsx";
-import { StudyRowActions } from "../_studies/study-actions.tsx";
+import { StudyChooser, SelectionStats, SelectedStudiesDialog } from "../_studies/study-chooser.tsx";
+import { PortalRowActions, StudyRowActions } from "../_studies/study-actions.tsx";
 import { useStudyList } from "../lab/use-catalogs.ts";
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import CohortPills from "../lab/pills.tsx";
@@ -75,6 +78,8 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
   const [querying, setQuerying] = useState(atForm && initial.studies.length > 0);
   // the genes as typed, kept while Modify has the form closed (cBioPortal's store keeps them too)
   const [genes, setGenes] = useState(initial.query);
+  // the selected studies alone, opened from the count (cBioPortal's "Selected Studies" window)
+  const [showSelected, setShowSelected] = useState(false);
   const choose = (ids: string[]) => { setChosen(ids); onStudies?.(ids); };
   const names = new Map(studies.map((s) => [s.id, s.name] as const));
   // with cBioPortal's pages: whether it holds each study (a study the list lacks is not known yet), and its limits rather than this deployment's Results page's
@@ -90,7 +95,7 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
   const header = (
     <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2.5">
       <h2 className="m-0 text-lg font-semibold">Select Studies for Visualization &amp; Analysis:</h2>
-      <SelectionStats studies={studies} selected={chosen} loading={loading} onClear={() => choose([])} />
+      <SelectionStats studies={studies} selected={chosen} loading={loading} onClear={() => choose([])} onShow={() => setShowSelected(true)} />
       <a className="ml-auto text-md text-link underline" href={HOMEPAGE_HELP} target="_blank" rel="noreferrer">Help <BookOpen className="inline size-3.5 align-[-0.1em]" aria-hidden="true" /></a>
     </div>
   );
@@ -100,6 +105,18 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
       <CohortPills def={{ all: filters }} onRemoveClause={(i) => setFilters((f) => f.filter((_, j) => j !== i))} />
     </div>
   );
+  // a row's icons: with cBioPortal's pages, the portal's own (info, PubMed, its summary); else cBioLab's quick jumps
+  const byId = new Map(studies.map((s) => [s.id, s] as const));
+  const rowActions = (id: string) => {
+    const s = byId.get(id);
+    if (held && s) return <PortalRowActions s={s} summary={legacyStudyView([id], held, s.samples, 0)} />;
+    return <StudyRowActions id={id} acts={{
+      explore: { title: "explore " + id + " — its summary, on its own", href: exploreHref([id]) },
+      analyze: { title: "start an analysis of all of " + id, href: analyzeHref(id) },
+      query: { title: "query " + id + " alone", onClick: () => setAsking({ studies: [id], filters: [] }) },
+      addData: { title: "explore " + id + " and add custom data to it", href: addDataHref(id) },
+    }} />;
+  };
   // the page's own profiles and case set, while it is the same studies being queried
   const target = { studies: chosen, filters, query: genes, options: sameStudies(chosen, initial.studies) ? initial.options : undefined };
 
@@ -117,13 +134,10 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
       {header}
       {filterPills}
       {aboveList}
-      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples" dataTypes
-        actions={(id) => <StudyRowActions id={id} acts={{
-          explore: { title: "explore " + id + " — its summary, on its own", href: exploreHref([id]) },
-          analyze: { title: "start an analysis of all of " + id, href: analyzeHref(id) },
-          query: { title: "query " + id + " alone", onClick: () => setAsking({ studies: [id], filters: [] }) },
-          addData: { title: "explore " + id + " and add custom data to it", href: addDataHref(id) },
-        }} />} />
+      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples" dataTypes grouped
+        actions={rowActions} />
+      <SelectedStudiesDialog open={showSelected} onClose={() => setShowSelected(false)} studies={studies} selected={chosen} onChange={choose}
+        unit="samples" actions={rowActions} />
       {/* the count on the left, the two ways on centred on the bar (a third, empty column balances the count) */}
       <div className="sticky bottom-0 z-10 -mx-4.5 -mb-4 mt-4 grid grid-cols-1 items-center gap-2.5 rounded-b-lg border-t bg-card px-4.5 py-3 sm:grid-cols-[1fr_auto_1fr]">
         <span className="justify-self-center sm:justify-self-start"><SelectionStats studies={studies} selected={chosen} loading={loading} /></span>

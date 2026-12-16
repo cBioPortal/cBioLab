@@ -446,7 +446,11 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
   data Filters — on the homepage the portal's "Data type" filter in their place, its counts each
   study's sample lists as cBioPortal's backend counts them (`lib/study-list.ts` `dataTypesSql`,
-  `lib/data-type-filter.ts`) — the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`),
+  `lib/data-type-filter.ts`) — the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`;
+  on the homepage every row is drawn, under the deployment's priority groups and then a heading per
+  cancer type, each with its Select All (`lib/study-groups.ts`), the count opens the selected studies
+  alone, and when the queries open cBioPortal a row's icons are the portal's: its description, PubMed
+  and its summary there),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,
   in the dialog or in place).
 - **WebMCP (`lib/webmcp.ts`)** — every page's tools for the researcher's assistant in the

@@ -1,6 +1,6 @@
 "use client";
 // The study list's parts — a search over name, id and cancer type with the data filters beside it,
-// and one row per study under a "select all" — that the study chooser (study-chooser.tsx) puts
+// and one row per study under a "select all", or under group headings — that the study chooser (study-chooser.tsx) puts
 // together for every page that asks for studies.
 import { ChevronDown, ListFilter } from "lucide-react";
 import { Checkbox } from "../_ui/checkbox";
@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { cn } from "../../lib/cn";
 import type { StudyInfo } from "../lab/use-catalogs.ts";
 import type { CountUnit } from "../../lib/study-selection-stats.ts";
+import { groupCheck, type StudyGroup } from "../../lib/study-groups.ts";
 
 /** the capability filters, each a test on a study row */
 export const STUDY_CAPS: [string, string, (s: StudyInfo) => boolean][] = [
@@ -83,16 +84,21 @@ export interface SelectAll { checked: boolean | "indeterminate"; onChange: () =>
 /**
  * One row per matching study, a checkbox each, in one grid so every column lines up; the header row
  * holds "select all" over the rows listed. `actions` draws a row's own buttons (the quick jumps),
- * which act on that study alone.
+ * which act on that study alone. With `groups` (lib/study-groups.ts) the rows go under their group's
+ * heading, each with its own Select All, and every one is drawn (cBioPortal's query page lists them
+ * all); without, the STUDY_ROWS_SHOWN largest.
  */
-export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit = "patients" }: {
+export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit = "patients", groups, onSelect }: {
   hits: StudyInfo[];
   /** the count column: samples, written as cBioPortal's query page writes them (no separators), or patients */
   unit?: CountUnit;
   selected: string[]; onToggle: (id: string) => void;
   selectAll?: SelectAll;
   actions?: (id: string) => React.ReactNode;
+  /** the rows under group headings, and what a heading's Select All makes the selection */
+  groups?: StudyGroup<StudyInfo>[]; onSelect?: (ids: string[]) => void;
 }) {
+  const row = (s: StudyInfo, key = s.id) => <StudyRow key={key} s={s} unit={unit} on={selected.includes(s.id)} onToggle={onToggle} actions={actions} />;
   return <>
     <div className="scrollbox studylist">
       {hits.length > 0 && (
@@ -106,17 +112,35 @@ export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit =
           <span>Cancer type</span><span className="pts">{unit === "samples" ? "Samples" : "Patients"}</span><span />
         </div>
       )}
-      {hits.slice(0, STUDY_ROWS_SHOWN).map((s) => (
-        <label key={s.id} data-tip={s.name + " (" + s.id + ")"} className={"study-row" + (selected.includes(s.id) ? " sel" : "")}>
-          <Checkbox checked={selected.includes(s.id)} onCheckedChange={() => onToggle(s.id)} aria-label={"stage " + s.name} />
-          <StudyName s={s} />
-          <span className="meta">{s.cancerType}</span>
-          <span className="meta pts">{unit === "samples" ? String(s.samples) : s.patients.toLocaleString()}</span>
-          {actions ? actions(s.id) : <span />}
-        </label>
-      ))}
-      {hits.length > STUDY_ROWS_SHOWN &&
+      {groups
+        ? groups.map((g) => {
+            const ids = g.studies.map((s) => s.id);
+            const c = groupCheck(ids, selected);
+            return (
+              <div key={(g.priority ? "p:" : "t:") + g.name} role="group" aria-label={g.name} className="contents">
+                <label className={cn("study-row study-group", g.priority && "priority")} data-tip={(c.label === "Select All" ? "select the " : "deselect the ") + ids.length + " stud" + (ids.length === 1 ? "y" : "ies") + " under " + g.name}>
+                  <Checkbox checked={c.checked} onCheckedChange={() => onSelect?.(c.next)} aria-label={c.label + " " + g.name} />
+                  <span className="groupname"><span>{g.name}</span><span className="selectall">{c.label}</span></span>
+                </label>
+                {g.studies.map((s) => row(s, g.name + "/" + s.id))}
+              </div>
+            );
+          })
+        : hits.slice(0, STUDY_ROWS_SHOWN).map((s) => row(s))}
+      {!groups && hits.length > STUDY_ROWS_SHOWN &&
         <p className="note studylist-note">Showing the {STUDY_ROWS_SHOWN} largest of {hits.length.toLocaleString()} matches — refine the search.</p>}
     </div>
   </>;
+}
+
+function StudyRow({ s, unit, on, onToggle, actions }: { s: StudyInfo; unit: CountUnit; on: boolean; onToggle: (id: string) => void; actions?: (id: string) => React.ReactNode }) {
+  return (
+    <label data-tip={s.name + " (" + s.id + ")"} className={"study-row" + (on ? " sel" : "")}>
+      <Checkbox checked={on} onCheckedChange={() => onToggle(s.id)} aria-label={"stage " + s.name} />
+      <StudyName s={s} />
+      <span className="meta">{s.cancerType}</span>
+      <span className="meta pts">{unit === "samples" ? String(s.samples) : s.patients.toLocaleString()}</span>
+      {actions ? actions(s.id) : <span />}
+    </label>
+  );
 }

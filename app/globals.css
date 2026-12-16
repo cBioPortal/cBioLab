@@ -397,6 +397,10 @@ main.analysis-main { max-width: min(132rem, 100%); }
 }
 .study-row.study-head:hover { background: var(--card); }
 .studylist-note { grid-column: 1 / -1; }
+/* a group heading in the query page's grouped list (lib/study-groups.ts): its checkbox in the first column, its name across the rest */
+.study-row.study-group { margin-top: var(--s2); font-weight: 600; }
+.study-row.study-group .groupname { grid-column: 2 / -1; display: flex; align-items: baseline; gap: var(--s3); min-width: 0; }
+.study-row.study-group .selectall { font-size: var(--t-sm); font-weight: 400; color: var(--accent-ink); }
 .studyacts { display: inline-flex; gap: 2px; justify-self: end; }
 
 /* gear menu (oncoprint card options) */
