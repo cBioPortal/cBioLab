@@ -432,8 +432,8 @@ export function GeneQueryInPage({ onDraft, ...p }: Omit<GeneQueryDialogProps, "o
   );
 }
 
-/** a step of the query form: a well of its own, so the steps read apart */
-export const STEP_WELL = "flex flex-col gap-1.5 rounded-lg border bg-[var(--page)] px-3.5 py-3";
+/** a step of the query form: a well of its own, so the steps read apart (`query-step`: its tone in the portal's look, app/globals.css) */
+export const STEP_WELL = "query-step flex flex-col gap-1.5 rounded-lg border bg-[var(--page)] px-3.5 py-3";
 
 /** a numbered step of the query form: its number, its label, a spinner while it loads, a hint under it */
 export function StepHeading({ n, label, loading, hint, aside }: { n: number; label: string; loading?: boolean; hint?: string; aside?: React.ReactNode }) {

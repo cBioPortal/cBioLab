@@ -1934,6 +1934,8 @@ td.camp-links { flex-direction: column; align-items: flex-start; gap: var(--s1);
 :root[data-look=portal] .query-box { border-radius: 2px; box-shadow: 0 0 1px #e9e9e9; }
 :root[data-look=portal] .query-box > .sticky { border-radius: 0 0 2px 2px; }
 :root[data-look=portal] .example-queries { background: var(--portal-light-blue); border-radius: 2px; }
+/* the query form's steps: the page is white here, as the card is, so a well takes Bootstrap 3's own well grey */
+:root[data-look=portal] .query-step { background: #f5f5f5; }
 :root[data-look=portal] .example-queries h2 { font-size: 16px; }
 :root[data-look=portal] .cancertypes { background: var(--portal-light-blue); padding: 0; }
 :root[data-look=portal] .cancertypes button {
