@@ -3,10 +3,8 @@
 // the reason there is none. The URL formats are the frontend's (src/routes.tsx, ResultsViewURLWrapper,
 // ResultsViewPageHelpers, PatientViewPageTabIds, PatientViewUrlWrapper); a cBioLab tab maps to a
 // cBioPortal tab by its title here, in one place, so a page that gains a tab gains its link by a line
-// below. The homepage's query, when the deployment sends it to cBioPortal (lib/results-settings.ts
-// queryPages), goes out as the portal's own query page submits it (legacyResultsSubmit,
-// legacyStudyView). Pure and browser-safe: the page builds the link, and /api/studies says which
-// studies the portal holds (portalHold).
+// below. Pure and browser-safe: the page builds the link, and /api/studies says which studies the
+// portal holds (portalHold).
 import type { Clause } from "./types.ts";
 import { assayTypeOfGroup } from "./profile-catalog.ts";
 
@@ -65,7 +63,7 @@ export const PATIENT_TABS: Record<string, Tab> = {
 };
 const RESULTS_DEFAULT = RESULTS_TABS["Oncoprint"], PATIENT_DEFAULT = PATIENT_TABS["Summary"], SUB_DEFAULT = COMPARISON_SUBTABS["Overlap"];
 
-/** the longest link this builds; a query whose sample list would pass it is refused, not cut (or, from the query page, posted) */
+/** the longest link this builds; a query whose sample list would pass it is refused, not cut */
 export const LEGACY_URL_MAX = 8000;
 
 /** the portal's "User-defined Case List" (CUSTOM_CASE_LIST_ID), its case_set_id beside case_ids */
@@ -107,16 +105,6 @@ function cases(studies: string[], filters: Clause[]): { params: [string, string]
   return cant(f.kind === "caseList" ? "a case list across several studies" : f.kind === "sampleList" ? "a stored or cross-study sample list" : (f.kind || "a filter") + " filter");
 }
 
-/** the portal that holds every one of the studies, or why there is none */
-function portalOf(studies: string[], held: Record<string, PortalHold | undefined>): { portal: string } | { why: string } {
-  if (!studies.length) return { why: "Please select at least one study above" };
-  const holds = studies.map((s) => held[s]);
-  if (holds.some((h) => !h)) return { why: "waiting for the study list, which says whether cBioPortal holds " + (studies.length === 1 ? "this study" : "these studies") };
-  const not = holds.find((h): h is { why: string } => "why" in h!);
-  if (not) return { why: not.why };
-  return { portal: (holds[0] as { portal: string }).portal.replace(/\/+$/, "") };
-}
-
 /** where the link opens, and the tab asked for when cBioPortal has none like it */
 const opens = (asked: string | undefined, used: Tab, known: boolean) =>
   "on its " + used.label + " tab" + (asked && !known ? " — cBioPortal has no tab like “" + asked + "”" : "");
@@ -126,9 +114,12 @@ export function legacyLink(p: LegacyPage, where: LegacyWhere, held: Record<strin
   const studies = p.page === "results" ? p.studies : [p.study];
   if (p.page === "comparison")
     return no("cBioPortal's Comparison page opens groups saved to its session service, which a link from here cannot create yet");
-  const at = portalOf(studies, held);
-  if ("why" in at) return no(at.why);
-  const base = at.portal, site = host(base);
+  const holds = studies.map((s) => held[s]);
+  if (holds.some((h) => !h)) return no("waiting for the study list, which says whether cBioPortal holds " + (studies.length === 1 ? "this study" : "these studies"));
+  const not = holds.find((h): h is { why: string } => "why" in h!);
+  if (not) return no(not.why);
+  const base = (holds[0] as { portal: string }).portal.replace(/\/+$/, "");
+  const site = host(base);
 
   if (p.page === "patient") {
     const asked = where.tab;
@@ -160,46 +151,4 @@ export function legacyLink(p: LegacyPage, where: LegacyWhere, held: Record<strin
   if (href.length > LEGACY_URL_MAX)
     return no("this page's samples make a link of " + href.length.toLocaleString("en-US") + " characters, past the " + LEGACY_URL_MAX.toLocaleString("en-US") + " this button puts in one");
   return { href, tip: "open this query on cBioPortal (" + site + "), " + opens(asked, { ...tab, label }, !!RESULTS_TABS[asked || ""]) };
-}
-
-/**
- * "Explore Selected Studies" on the portal: its Study View of the studies (urls.ts
- * getStudySummaryUrl: /study?id=a,b), or why not. Refused as the portal's query page refuses it
- * (QueryContainer sampleLimitedReached): several studies holding more than `max` samples, its
- * studyview_max_samples_selected, of which 0 is no limit. `samples`: the studies' samples together.
- */
-export function legacyStudyView(studies: string[], held: Record<string, PortalHold | undefined>, samples: number, max: number): LegacyLink {
-  const at = portalOf(studies, held);
-  if ("why" in at) return no(at.why);
-  if (max !== 0 && studies.length > 1 && samples > max) return no("Too many samples selected for study summary (limit: " + max + ")");
-  return { href: at.portal + "/study?" + query([["id", studies.join(",")]]), tip: "Open summary of selected studies on cBioPortal (" + host(at.portal) + ")" };
-}
-
-/**
- * How "Submit Query" reaches the portal's Results page: a link to its OncoPrint, or, past
- * LEGACY_URL_MAX, a form posted to /results, which the portal takes for a query too long for a URL
- * (its IndexPageController and HttpRequestUtils.getPostData; the frontend's handlePostedSubmission
- * moves the fields into the page's address); or why neither.
- */
-export type LegacySubmit =
-  | { method: "GET"; href: string; tip: string }
-  | { method: "POST"; action: string; fields: [string, string][]; tip: string }
-  | { why: string };
-
-/**
- * The query page's query as the portal's own query page submits it (QueryStoreUtils
- * currentQueryParams, createQueryStore): cancer_study_list, the page's profiles and case set as
- * `params` (lib/query-options.ts legacyQueryParams), and gene_list. No limit on the genes here: the query page's own apply.
- */
-export function legacyResultsSubmit(q: { studies: string[]; query: string; params: [string, string][] }, held: Record<string, PortalHold | undefined>): LegacySubmit {
-  const at = portalOf(q.studies, held);
-  if ("why" in at) return at;
-  const genes = q.query.trim();
-  if (!genes) return { why: "enter at least one gene" };
-  const fields: [string, string][] = [["cancer_study_list", q.studies.join(",")], ...q.params, ["gene_list", genes]];
-  const site = host(at.portal);
-  const href = at.portal + "/results/" + RESULTS_DEFAULT.id + "?" + query(fields);
-  if (href.length <= LEGACY_URL_MAX) return { method: "GET", href, tip: "open this query on cBioPortal (" + site + "), on its " + RESULTS_DEFAULT.label + " tab" };
-  return { method: "POST", action: at.portal + "/results", fields,
-    tip: "open this query on cBioPortal (" + site + "), posted: as a link it would be " + href.length.toLocaleString("en-US") + " characters, past the " + LEGACY_URL_MAX.toLocaleString("en-US") + " one link carries" };
 }
