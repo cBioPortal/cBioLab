@@ -5,7 +5,8 @@
 // opens the saved-work manager over the page (app/_saved); its link is the same manager as a page.
 // On the homepage it is cBioPortal's header instead (`portal`): its logo and its links
 // (lib/portal-frame.ts), the sign-in, and none of cBioLab's own tools — no Saved work, Clear cache or
-// light/dark switch, and the page held light in the portal's look.
+// light/dark switch, and the page held light in the portal's look — but a local instance's "import
+// data", and ?saved= still opening the saved-work manager.
 import { useEffect, useState } from "react";
 import { Bookmark, Loader2, RotateCcw } from "lucide-react";
 import LoginButton from "../lab/login-button.tsx";
@@ -58,6 +59,10 @@ function ClearCacheButton() {
 
 /** cBioPortal's own header (PortalHeader.tsx): its logo, home here, and its links, on the portal */
 function PortalHeader({ base }: { base: string }) {
+  // what it keeps of cBioLab's header: ?saved=<tab> opening the saved-work manager, and a local
+  // instance's way to import its studies (on an empty one, the only way to any)
+  useOpenSavedFromUrl();
+  const local = usePublicEnv().CBIOLAB_LOCAL === "1";
   // while it shows, the page wears the portal's look (data-look, app/globals.css) and is held light, as
   // the portal has no dark scheme; the reader's stored choice is untouched
   useEffect(() => {
@@ -74,6 +79,7 @@ function PortalHeader({ base }: { base: string }) {
       <nav aria-label="cBioPortal" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
         {portalNav(base).map((l) => <a key={l.label} className="toplink" href={l.href}>{l.label}</a>)}
       </nav>
+      {local && <a className="toplink" href="/import">import data</a>}
       <LoginButton />
     </header>
   );
