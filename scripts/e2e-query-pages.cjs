@@ -36,9 +36,9 @@ async function main() {
     seen.push({ url: r.url(), method: r.method(), form: r.method() === "POST" ? new URLSearchParams(r.postData() || "") : null });
     return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>portal</title><p>the portal</p>" });
   });
-  const dlg = page.locator("[role=dialog].gene-query-dialog");
-  const submitReady = () => page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
-  /** the homepage with these studies selected, the query dialog open on them */
+  const dlg = page.locator(".gene-query-form");
+  const submitReady = () => page.waitForFunction(() => { const b = [...document.querySelectorAll(".gene-query-form button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+  /** the homepage with these studies selected, the query form open under them (Query By Gene folds the list) */
   const open = async (studies) => {
     await page.goto(BASE + "/?studies=" + studies.join(","), { waitUntil: "domcontentloaded" });
     await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
@@ -110,17 +110,17 @@ async function main() {
     await open([STUDY]);
     const box = dlg.locator("textarea[aria-label='OQL query']");
     const line = dlg.locator("[data-test=geneValidator]");
-    const say = async (want) => { await page.waitForFunction((w) => (document.querySelector("[role=dialog] [data-test=geneValidator]")?.textContent || "").includes(w), want, { timeout: 60000 }); };
+    const say = async (want) => { await page.waitForFunction((w) => (document.querySelector(".gene-query-form [data-test=geneValidator]")?.textContent || "").includes(w), want, { timeout: 60000 }); };
     const submitTip = () => dlg.evaluate((d) => [...d.querySelectorAll("button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip"));
     const seen = {};
     await box.fill(""); seen.empty = await submitTip();
     await box.fill("TP53 P53 NOTAGENE"); await say("Invalid gene symbols.");
     seen.invalid = [await line.innerText(), await submitTip()];
-    await line.locator("button", { hasText: "P53: TP53" }).click(); await page.waitForFunction(() => document.querySelector("[role=dialog] textarea[aria-label='OQL query']").value === "TP53 TP53 NOTAGENE", null, { timeout: 10000 });
+    await line.locator("button", { hasText: "P53: TP53" }).click(); await page.waitForFunction(() => document.querySelector(".gene-query-form textarea[aria-label='OQL query']").value === "TP53 TP53 NOTAGENE", null, { timeout: 10000 });
     await line.locator("button", { hasText: "NOTAGENE" }).click(); await say("All gene symbols are valid.");
     seen.fixed = await box.inputValue();
     await box.fill("KRAS\nTP53: FOO("); await say("Cannot validate gene symbols because of invalid OQL.");
-    await page.waitForFunction(() => !/^waiting/.test([...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") || "waiting"), null, { timeout: 60000 });
+    await page.waitForFunction(() => !/^waiting/.test([...document.querySelectorAll(".gene-query-form button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") || "waiting"), null, { timeout: 60000 });
     seen.oql = await submitTip();
     await dlg.getByRole("button", { name: "Click to highlight error" }).click();
     seen.selected = await box.evaluate((t) => t.value.slice(t.selectionStart, t.selectionEnd));
@@ -144,11 +144,11 @@ async function main() {
     const options = await page.getByRole("option").allInnerTexts();
     await page.getByRole("option", { name: "General: Notch signaling (55 genes)" }).click();
     const box = dlg.locator("textarea[aria-label='OQL query']");
-    await page.waitForFunction(() => /^ADAM10 ADAM17 /.test(document.querySelector("[role=dialog] textarea[aria-label='OQL query']")?.value || ""), null, { timeout: 10000 });
+    await page.waitForFunction(() => /^ADAM10 ADAM17 /.test(document.querySelector(".gene-query-form textarea[aria-label='OQL query']")?.value || ""), null, { timeout: 10000 });
     const genes = (await box.inputValue()).split(" ").length, chosen = await pick.innerText();
     const capped = /at most 30 entries/.test(await dlg.innerText());
     await box.press("End"); await box.type(" KRAS");
-    await page.waitForFunction(() => /^User-defined List/.test(document.querySelector("[role=dialog] [aria-label='example gene lists']")?.textContent || ""), null, { timeout: 10000 });
+    await page.waitForFunction(() => /^User-defined List/.test(document.querySelector(".gene-query-form [aria-label='example gene lists']")?.textContent || ""), null, { timeout: 10000 });
     await page.keyboard.press("Escape");
     ok(listsName, start.trim() === "User-defined List" && options.length === 35 && options[0] === "User-defined List" &&
       options[1] === "Prostate Cancer: AR Signaling (10 genes)" && options[34] === "General: TGF-β Pathway (43 genes)" &&
@@ -178,6 +178,29 @@ async function main() {
     ok(quickName, labels.length === 2 && hidden && (!pan.length || (picked.length === pan.length && picked.every((id) => pan.includes(id)))),
       JSON.stringify({ labels, pan: pan.length, picked: picked && picked.length, hidden }));
   } catch (e) { ok(quickName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
+  // the query form in the page (QueryContainer): Query By Gene folds the list into "Selected Studies:
+  // [Modify] <name> (N total samples)" with the form under it; Modify opens the list again, the
+  // selection and the typed genes kept, and the selection stays in the address
+  const formName = "the query form opens in the page under 'Selected Studies … (N total samples)', and Modify keeps the studies and genes";
+  try {
+    const list = await (await fetch(BASE + "/api/studies")).json();
+    const study = (list.studies || list).find((s) => s.id === STUDY);
+    await open([STUDY]);
+    const summary = (await page.locator(".selected-studies").innerText()).replace(/\s+/g, " ").trim();
+    const noList = !(await page.locator(".study-row").count()) && !(await page.locator("[role=dialog]").count());
+    await dlg.locator("textarea[aria-label='OQL query']").fill("TP53\nKRAS");
+    await page.locator("button.modifystudies").click();
+    await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 60000 });
+    const ticked = await page.locator("label.study-row.sel").count();
+    const address = new URL(page.url()).searchParams.get("studies");
+    await page.locator("button.querybygene").click();
+    await dlg.waitFor({ timeout: 30000 });
+    const genes = await dlg.locator("textarea[aria-label='OQL query']").inputValue();
+    const want = "Selected Studies: Modify " + study.name + " (" + study.samples + " total samples)";
+    ok(formName, summary === want && noList && ticked === 1 && address === STUDY && genes === "TP53\nKRAS",
+      JSON.stringify({ summary, want, noList, ticked, address, genes }));
+  } catch (e) { ok(formName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // Submit Query: 13 genes, the portal's default profiles and case set, as its own link
   const submitName = "Submit Query opens cBioPortal's OncoPrint with 13 genes, the profiles and the case set";
