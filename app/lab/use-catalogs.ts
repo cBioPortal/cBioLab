@@ -22,6 +22,8 @@ export type StudyInfo = {
   portal?: PortalHold;
   /** its PubMed ids (comma-separated), when it records any */
   pmid?: string | null;
+  /** its type's OncoTree path, top-level type down to its own (lib/cancer-type-tree.ts) */
+  typePath?: string[];
   /** its description (HTML), when it records one */
   description?: string | null;
   /** its counts for the query page's Data type filter (lib/data-type-filter.ts) */

@@ -26,7 +26,7 @@ export const mutants: Mutant[] = [
     find: "has(p, n.name) || has(p, n.description) || has(p, n.id)", replace: "has(p, n.name) || has(p, n.id)" },
   { id: "study-search-type-ignored", layer: "counts", guard: "unit", file: "lib/study-search.ts",
     effect: "A study's cancer type is not searched, so \"breast\" misses a Breast study whose own name does not say breast.",
-    find: "...(s.cancerType ? [{ name: s.cancerType }, { name: ROOT }] : []),", replace: "...(s.cancerType ? [{ name: ROOT }] : [])," },
+    find: "...types.map((name) => ({ name })), ", replace: "" },
   { id: "study-search-not-only-on-study", layer: "counts", guard: "unit", file: "lib/study-search.ts",
     effect: "A \"-word\" that matches a study's cancer type or group does not hide it: only its own name, id or description counts.",
     find: "if (!r.match && r.forced) return false;", replace: "if (!r.match && r.forced && n === items[0]) return false;" },

@@ -14,7 +14,8 @@ import { parseQuickSelect, quickSelectStudies } from "../../lib/quick-select.ts"
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { DataTypeFilter } from "./data-type-filter.tsx";
 import { hasDataTypes, type DataTypeId } from "../../lib/data-type-filter.ts";
-import { groupStudies, priorityGroups } from "../../lib/study-groups.ts";
+import { priorityGroups } from "../../lib/study-groups.ts";
+import { pickTypes, studyTree, typeNav } from "../../lib/cancer-type-tree.ts";
 import { exampleStudyQueries } from "../../lib/study-search.ts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../_ui/dialog";
 import { cn } from "../../lib/cn";
@@ -38,7 +39,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   unit?: CountUnit;
   /** cBioPortal's "Data type" filter (data-type-filter.tsx) in place of the data Filters */
   dataTypes?: boolean;
-  /** the rows under the deployment's priority groups and then their cancer types, each with its Select All, every one drawn (lib/study-groups.ts); the search also matches those groups, with the example queries beside it */
+  /** cBioPortal's study tree: the deployment's priority groups, then the OncoTree types, each heading with its Select All, every study drawn, the side list its top (lib/cancer-type-tree.ts); the search also matches those groups, with the example queries beside it */
   grouped?: boolean;
   className?: string;
 }) {
@@ -48,15 +49,22 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   const examples = useMemo(() => exampleStudyQueries(env.EXAMPLE_STUDY_QUERIES), [env.EXAMPLE_STUDY_QUERIES]);
   const [ownQuery, setOwnQuery] = useState("");
   const [ownCaps, setOwnCaps] = useState<Set<string>>(() => new Set());
-  const [type, setType] = useState<string | null>(null);
+  // the types picked in the side list (lib/cancer-type-tree.ts pickTypes): on the homepage, the root's children of its tree; elsewhere, cancer types
+  const [picked, setPicked] = useState<string[]>([]);
   const [typesTicked, setTypesTicked] = useState<DataTypeId[]>([]);
   const q = query ?? ownQuery, c = dataTypes ? NO_CAPS : caps ?? ownCaps;
-  const types = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const s of studies) n.set(s.cancerType || "Other", (n.get(s.cancerType || "Other") || 0) + 1);
-    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [studies]);
-  const hits = filterStudies(studies, q, c, grouped ? priority.groups : undefined).filter((s) => (!type || (s.cancerType || "Other") === type) && hasDataTypes(s, typesTicked));
+  // the portal clears the picked types as the search changes (QueryStore.setSearchText)
+  const setQuery = (v: string) => { if (grouped) setPicked([]); (onQuery ?? setOwnQuery)(v); };
+  // what the search and the data filters list, before the side list narrows it
+  const base = filterStudies(studies, q, c, grouped ? priority.groups : undefined).filter((s) => hasDataTypes(s, typesTicked));
+  const tree = grouped ? studyTree(base, priority.groups, { only: picked }) : undefined;
+  const inTree = tree && new Set(tree.flatMap((n) => n.all.map((s) => s.id)));
+  const hits = inTree ? base.filter((s) => inTree.has(s.id)) : base.filter((s) => !picked.length || picked.includes(s.cancerType || "Other"));
+  // the side list: the tree's top (the portal's CancerTypeList: its counts over what the search lists), or each cancer type over every study
+  const nav = grouped
+    ? typeNav(base, priority.groups, selected)
+    : flatTypes(studies, selected);
+  const pick = (t: string, multi: boolean) => setPicked((p) => (t === "All" ? [] : pickTypes(p, t, grouped && multi)));
   const union = (ids: string[]) => onChange([...new Set([...selected, ...ids])]);
   const hitIds = new Set(hits.map((h) => h.id));
   const listed = selected.filter((id) => hitIds.has(id)).length;
@@ -74,15 +82,18 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
       <nav aria-label="cancer types" className="hidden min-w-0 lg:block">
         <div className="mb-1.5 text-sm font-semibold tracking-[0.12em] text-muted-foreground uppercase">Cancer types</div>
         <ul className="m-0 max-h-[30rem] list-none overflow-y-auto p-0 pr-1">
-          {[["All", studies.length] as [string, number], ...types].map(([t, n]) => {
-            const on = t === "All" ? !type : type === t;
+          {[{ name: "All", count: grouped ? base.length : studies.length, priority: false, holds: false }, ...nav].map((t) => {
+            const on = t.name === "All" ? !picked.length : picked.includes(t.name);
             return (
-              <li key={t}>
-                <button type="button" aria-pressed={on} onClick={() => setType(t === "All" ? null : t)}
+              <li key={(t.priority ? "p:" : "t:") + t.name}>
+                <button type="button" aria-pressed={on} onClick={(e) => pick(t.name, e.ctrlKey || e.metaKey)}
+                  data-tip={grouped && t.name !== "All" ? (on ? "click again to show every type" : "show only " + t.name + "; Ctrl-click (⌘ on a Mac) to add it to the types shown") : undefined}
                   className={cn("flex w-full items-baseline gap-2 rounded-sm border-0 bg-transparent px-2 py-1 text-left text-md hover:bg-accent",
-                    on && "bg-accent font-semibold text-accent-foreground")}>
-                  <span className="min-w-0 flex-1 truncate">{t}</span>
-                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{n}</span>
+                    on && "bg-accent font-semibold text-accent-foreground", grouped && q.trim() && t.name !== "All" && "italic")}>
+                  <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                  {/* the portal marks a type holding a selected study with a dot on its count */}
+                  {t.holds && <span className="typeholds size-1.5 shrink-0 self-center rounded-full bg-primary" aria-label="holds selected studies" data-tip="holds selected studies" />}
+                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{t.count}</span>
                 </button>
               </li>
             );
@@ -90,7 +101,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
         </ul>
       </nav>
       <div className="min-w-0">
-        <StudySearch query={q} onQuery={onQuery ?? setOwnQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length}
+        <StudySearch query={q} onQuery={setQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length}
           filter={dataTypes ? <DataTypeFilter all={studies} shown={hits} checked={typesTicked} onChecked={setTypesTicked} /> : undefined}
           examples={grouped ? examples : undefined} />
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
@@ -111,14 +122,14 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
             })}
           </>}
           {/* the side list is hidden on a narrow page, so the type filter is a select there */}
-          <Choice title="cancer type" className="max-w-56 lg:hidden" value={type ?? ""} onChange={(v) => setType(v || null)}
-            options={[["", "all cancer types"], ...types.map(([t, n]) => [t, t + " (" + n + ")"] as const)]} />
-          {type && <Button variant="link" size="inline" onClick={() => setType(null)}>showing {type} only — show all</Button>}
+          <Choice title="cancer type" className="max-w-56 lg:hidden" value={picked.length === 1 ? picked[0] : ""} onChange={(v) => setPicked(v ? [v] : [])}
+            options={[["", "all cancer types"], ...nav.map((t) => [t.name, t.name + " (" + t.count + ")"] as const)]} />
+          {picked.length > 0 && <Button variant="link" size="inline" onClick={() => setPicked([])}>showing {picked.join(", ")} only — show all</Button>}
           <span className="flex-1" />
           <Button variant="ghost" size="xs" className={CHIP} disabled={!selected.length} onClick={() => onChange([])}>clear selection</Button>
         </div>
         <StudyRows hits={hits} selected={selected} actions={actions} unit={unit}
-          groups={grouped ? groupStudies(hits, priority.groups) : undefined} onSelect={onChange}
+          tree={tree} onSelect={onChange}
           onToggle={(id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])}
           selectAll={{
             label: "Select all " + hits.length.toLocaleString() + " listed",
@@ -133,6 +144,16 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
       </div>
     </div>
   );
+}
+
+/** each cancer type with its count of studies, most first (Explore's side list) */
+function flatTypes(studies: StudyInfo[], selected: string[]): { name: string; count: number; priority: boolean; holds: boolean }[] {
+  const n = new Map<string, { count: number; holds: boolean }>();
+  for (const s of studies) {
+    const t = s.cancerType || "Other", was = n.get(t) || { count: 0, holds: false };
+    n.set(t, { count: was.count + 1, holds: was.holds || selected.includes(s.id) });
+  }
+  return [...n].map(([name, v]) => ({ name, priority: false, ...v })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 /** The chooser while the study list loads, shaped like it — the cancer types, the search row, the quick select and the rows — so the page does not jump when it lands. */

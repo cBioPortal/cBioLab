@@ -238,40 +238,83 @@ async function main() {
       JSON.stringify({ filters, rowsShown, want, after, withTreatment }));
   } catch (e) { ok(typesName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // the study list grouped as the portal's (StudyList, CancerStudyTreeData; lib/study-groups.ts): its
-  // priority groups first, in its order, then a heading per cancer type sorted by name, each study
-  // under its own type; a heading's Select All selects that type's studies and then says Deselect All
-  const groupsName = "the study list under the portal's priority groups and then each cancer type, every study shown, each heading with its Select All";
+  // the study list as the portal's tree (CancerStudyTreeData, StudyListLogic, StudyList;
+  // lib/cancer-type-tree.ts): its priority groups first, in its order, then the top-level OncoTree
+  // types sorted by name, each study under its own top-level type once, nested to the portal's depth
+  // of three; a heading's Select All selects every study under it and then says Deselect All
+  const groupsName = "the study list as the portal's tree: priority groups, then the top-level types, every study under its type, nested to depth 3, each heading with its Select All";
   try {
     const list = await (await fetch(BASE + "/api/studies")).json();
     const all = list.studies || list;
     // the server's PRIORITY_STUDIES when the run says it, else cbioportal.org's groups
     const priority = (process.env.PRIORITY_STUDIES || "PanCancer Studies#;Pediatric Cancer Studies#;Immunogenomic Studies#;Cell lines#;PreCancerous/Healthy Studies#")
       .split(";").map((g) => g.split("#")[0].split("|")[0].trim());
-    const types = [...new Set(all.map((s) => s.cancerType || "Other"))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const pathOf = (s) => (s.typePath && s.typePath.length ? s.typePath : [s.cancerType || "Other"]);
+    const tops = [...new Set(all.map((s) => pathOf(s)[0]))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await page.locator(".study-group").first().waitFor({ timeout: 120000 });
-    const drawn = await page.evaluate(() => [...document.querySelectorAll(".studylist [role=group]")].map((g) => ({
+    const drawn = await page.evaluate(() => [...document.querySelectorAll(".studylist > [role=group]")].map((g) => ({
       name: g.getAttribute("aria-label"),
-      types: [...g.querySelectorAll("label.study-row:not(.study-group) .meta:not(.pts)")].map((m) => m.textContent),
+      ids: [...g.querySelectorAll("label.study-row:not(.study-group)")].map((r) => (/\(([^()]+)\)$/.exec(r.getAttribute("data-tip") || "") || [])[1]),
+      depths: [...g.querySelectorAll("[role=group]")].map((x) => Number(x.getAttribute("data-depth"))),
     })));
-    const lead = drawn.slice(0, drawn.length - types.length).map((g) => g.name);
-    const tail = drawn.slice(drawn.length - types.length);
+    const lead = drawn.slice(0, drawn.length - tops.length).map((g) => g.name);
+    const tail = drawn.slice(drawn.length - tops.length);
     const leadInOrder = lead.every((n, i) => priority.indexOf(n) >= 0 && (i === 0 || priority.indexOf(n) > priority.indexOf(lead[i - 1])));
-    const underOwn = tail.every((g) => g.types.every((t) => (t || "Other") === g.name));
-    const typeRows = tail.reduce((n, g) => n + g.types.length, 0);
-    const st = all.find((s) => s.id === STUDY), type = st.cancerType || "Other";
-    const ofType = all.filter((s) => (s.cancerType || "Other") === type).length;
-    const box = page.getByRole("checkbox", { name: "Select All " + type, exact: true });
-    await box.click();
+    const byId = new Map(all.map((s) => [s.id, s]));
+    const underOwn = tail.every((g) => g.ids.every((id) => pathOf(byId.get(id))[0] === g.name));
+    const typeRows = tail.flatMap((g) => g.ids);
+    const deepest = Math.max(0, ...tail.flatMap((g) => g.depths));
+    const st = all.find((s) => s.id === STUDY), top = pathOf(st)[0];
+    const ofTop = all.filter((s) => pathOf(s)[0] === top).length;
+    const own = pathOf(st)[Math.min(pathOf(st).length, 3) - 1];
+    // the study's own type (or its third-level one) is a heading inside its top-level type's, holding the study
+    const ownHeading = await page.evaluate(([top, own, id]) => {
+      const t = [...document.querySelectorAll(".studylist > [role=group]")].find((g) => g.getAttribute("aria-label") === top);
+      const o = top === own ? t : [...(t?.querySelectorAll("[role=group]") || [])].find((g) => g.getAttribute("aria-label") === own);
+      return !!o && [...o.querySelectorAll("label.study-row")].some((r) => (r.getAttribute("data-tip") || "").endsWith("(" + id + ")"));
+    }, [top, own, STUDY]);
+    await page.getByRole("checkbox", { name: "Select All " + top, exact: true }).click();
     const picked = (await page.locator("section[aria-label='choose studies'] h2 + span").innerText()).replace(/\s+/g, " ");
-    const word = await page.locator(".studylist [role=group][aria-label='" + type + "'] .selectall").innerText();
-    await page.getByRole("checkbox", { name: "Deselect All " + type, exact: true }).click();
+    const word = await page.locator(".studylist > [role=group][aria-label='" + top + "'] > label .selectall").innerText();
+    await page.getByRole("checkbox", { name: "Deselect All " + top, exact: true }).click();
     const cleared = (await page.locator("section[aria-label='choose studies'] h2 + span").innerText()).replace(/\s+/g, " ");
-    ok(groupsName, JSON.stringify(tail.map((g) => g.name)) === JSON.stringify(types) && leadInOrder && underOwn && typeRows === all.length &&
-      picked.startsWith(ofType + " stud" + (ofType === 1 ? "y" : "ies") + " selected") && word === "Deselect All" && /studies available/.test(cleared),
-      JSON.stringify({ lead, tail: tail.map((g) => g.name).slice(0, 5), types: types.slice(0, 5), underOwn, typeRows, studies: all.length, ofType, picked, word, cleared }));
+    ok(groupsName, JSON.stringify(tail.map((g) => g.name)) === JSON.stringify(tops) && leadInOrder && underOwn && typeRows.length === all.length &&
+      new Set(typeRows).size === all.length && deepest <= 3 && ownHeading &&
+      picked.startsWith(ofTop + " stud" + (ofTop === 1 ? "y" : "ies") + " selected") && word === "Deselect All" && /studies available/.test(cleared),
+      JSON.stringify({ lead, tail: tail.map((g) => g.name).slice(0, 5), tops: tops.slice(0, 5), underOwn, typeRows: typeRows.length, studies: all.length, deepest, ownHeading, ofTop, picked, word, cleared }));
   } catch (e) { ok(groupsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
+  // the side list as the portal's (CancerTypeList, QueryStore.selectCancerType): the priority groups
+  // then the top-level types with their counts; a click shows that one alone, a Ctrl-click adds
+  // another, a click on the only one picked shows them all again; a type holding a selected study is marked
+  const navName = "the side list: the tree's top with counts; a click picks one, Ctrl-click adds, a second click clears; a type holding a selected study is marked";
+  try {
+    const all = ((await (await fetch(BASE + "/api/studies")).json()).studies || []);
+    const pathOf = (s) => (s.typePath && s.typePath.length ? s.typePath : [s.cancerType || "Other"]);
+    const st = all.find((s) => s.id === STUDY), top = pathOf(st)[0];
+    const ofTop = all.filter((s) => pathOf(s)[0] === top).length;
+    await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
+    await page.locator(".study-group").first().waitFor({ timeout: 120000 });
+    const nav = page.locator("nav[aria-label='cancer types'] button");
+    const items = (await nav.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+    const topItem = nav.filter({ hasText: new RegExp("^" + top.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\d") }).first();
+    const marked = await topItem.locator(".typeholds").count();
+    const countShown = Number((await topItem.innerText()).replace(/\s+/g, " ").match(/(\d+)$/)?.[1]);
+    const initial = await page.locator(".studylist > [role=group]").count();
+    await topItem.click();
+    const one = await page.evaluate(() => [...document.querySelectorAll(".studylist > [role=group]")].map((g) => g.getAttribute("aria-label")));
+    const other = await nav.nth(items.length > 2 ? (items[1].startsWith(top) ? 2 : 1) : 0);
+    const otherName = (await other.innerText()).replace(/\s+\d+$/, "").trim();
+    await other.click({ modifiers: ["Control"] });
+    const two = await page.evaluate(() => [...document.querySelectorAll(".studylist > [role=group]")].map((g) => g.getAttribute("aria-label")));
+    await other.click({ modifiers: ["Control"] });
+    await topItem.click();
+    const back = await page.locator(".studylist > [role=group]").count();
+    ok(navName, items[0].startsWith("All") && marked === 1 && countShown === ofTop && JSON.stringify(one) === JSON.stringify([top]) &&
+      (items.length > 2 ? two.length === 2 && two.includes(otherName) : true) && back === initial && initial > 1,
+      JSON.stringify({ items: items.slice(0, 6), top, marked, countShown, ofTop, one, two, otherName, back, initial }));
+  } catch (e) { ok(navName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the count opens the selected studies alone (StudySelectorStats, CancerStudySelector's "Selected
   // Studies" window): a study unticked there stays listed, and its Deselect all clears and closes

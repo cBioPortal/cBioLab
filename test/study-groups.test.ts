@@ -13,7 +13,9 @@
 // cBioLab decision: the word follows what a click does — "Deselect All" only when every study is selected.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { priorityGroups, groupStudies, groupCheck } from "../lib/study-groups.ts";
+import { priorityGroups, groupCheck } from "../lib/study-groups.ts";
+// the grouping itself is now the tree (lib/cancer-type-tree.ts); a study with only a cancer type is a top-level node
+import { studyTree as groupStudies } from "../lib/cancer-type-tree.ts";
 
 const PORTAL_GROUP_NAMES = [
   "PanCancer Studies",
