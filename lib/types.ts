@@ -986,6 +986,8 @@ export type ClinicalFacet =
       disjunctive?: true;
       /** cases at its level with no value (the portal's NA slice), on the same basis as `values` */
       na?: number;
+      /** cases whose value an aggregate-only study does not name, together: they are in `patients`, so every share counts them */
+      withheld?: number;
     })
   | (FacetBase & {
       kind: "num"; min: number; max: number; median: number;

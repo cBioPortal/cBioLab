@@ -244,12 +244,14 @@ function StudyActions({ id, ctx, onQuery }: { id: string; ctx: ExploreCtx; onQue
 
 export function ExploreBar({ ctx }: { ctx: ExploreCtx }) {
   const { addMode, applyOrSay, clearDraft, confirmSave, exMsg, exStudies, explore, exploreBusy, openSaveDialog, parseDraft, removeDraftClause, saveDraftAsFeature, confirmSaveFeature, saving, setSaving, savingFeature, setSavingFeature, showClauseData } = ctx;
+  const withheld = explore?.withheld != null && <p className="note flush mt-1.5" data-withheld>
+    {(exStudies.length === 1 ? "This study answers" : "A selected study answers") + " with aggregates only: a group of fewer than " + explore.withheld + " is not shown, and a selection that small is refused."}</p>;
   return <>
     {(() => {
       const d = parseDraft();
       const clauses = d && Array.isArray(d.all) ? d.all.length : 0;
-      // with no filters there is no bar, but a chart menu's refusal ("Could not compare: …") still shows
-      if (!clauses) return exMsg && !addMode ? <p className="note exmsg">{exMsg}</p> : null;
+      // with no filters there is no bar, but a chart menu's refusal ("Could not compare: …") and what is withheld still show
+      if (!clauses) return <>{exMsg && !addMode ? <p className="note exmsg">{exMsg}</p> : null}{withheld}</>;
       const ready = exStudies.length > 0;
       return (
         <div className="card exbar">
@@ -293,8 +295,7 @@ export function ExploreBar({ ctx }: { ctx: ExploreCtx }) {
             })()}
           </div>
           {exMsg && <p className="note flush mt-1.5">{exMsg}</p>}
-          {explore?.withheld != null && <p className="note flush mt-1.5" data-withheld>
-            {exStudies.length === 1 ? "This study answers" : "A selected study answers"} with aggregates only: a group of fewer than {explore.withheld} is not shown, and a selection that small is refused.</p>}
+          {withheld}
           {!!explore?.unknownAttributes?.length && <p className="error flush mt-1.5" data-unknown-attrs>
             {explore.unknownAttributes.map((a) => "The clinical attribute " + a + " is not available for " + (exStudies.length === 1 ? "this study" : "these studies")).join(". ")}
             {" — a filter on it selects nobody; remove its pill."}</p>}
@@ -729,8 +730,10 @@ const forBoth = (make: (t: GroupsTarget) => ChartAction | null): ChartAction[] =
 function summaryDownload(name: string, unit: DownloadUnit, values: CategoryCount[], na: number, distinct: number | undefined,
   onError: (message: string) => void, order?: (vs: CategoryCount[]) => CategoryCount[], full?: ChartAction,
   /** the category the file writes for a value shown, where the portal's file writes a code (SD14) */
-  code?: (value: string) => string): ChartAction {
-  const cut = summaryCut(values.length, distinct);
+  code?: (value: string) => string,
+  /** cases whose value is not named: the file would leave them out, the figure draws them */
+  held = 0): ChartAction {
+  const cut = summaryCut(values.length, distinct) || (held ? "some values are shared by too few cases for this study to report" : undefined);
   const shown = na > 0 ? [...values, { value: "NA", count: na }] : values;
   const counts = code ? shown.map((c) => ({ ...c, value: code(c.value) })) : shown;
   const file = chartFileName(name, "summary");
@@ -738,7 +741,7 @@ function summaryDownload(name: string, unit: DownloadUnit, values: CategoryCount
     { label: "Summary Data", disabled: !!cut, title: cut || "each value with its count and percentage, as " + file,
       onClick: () => saveText(file, summaryDataTsv(counts, unit)) },
     ...(full ? [full] : []),
-    ...figureActions(name, () => pieFigureSvg(name, pieSlices(order ? order(values) : values, na)), onError)
+    ...figureActions(name, () => pieFigureSvg(name, pieSlices(order ? order(values) : values, na, held)), onError)
   ] };
 }
 
@@ -764,10 +767,13 @@ function selectionOf(ctx: ExploreCtx): { def: CohortDef; study: string } | null 
   return def ? { def, study: ctx.exSel.current[0] } : null;
 }
 
+/** what a chart calls the cases whose value an aggregate-only study does not name */
+const WITHHELD_VALUE = "Withheld values";
+
 /** a categorical chart's values as the pie draws them: the page's colours in order, NA grey and last */
-function pieSlices(values: CategoryCount[], na: number): PieSlice[] {
+function pieSlices(values: CategoryCount[], na: number, held = 0): PieSlice[] {
   return [...values.map((v, i) => ({ value: v.value, count: v.count, color: CAT_COLORS[i % CAT_COLORS.length] })),
-    ...(na > 0 ? [{ value: "NA", count: na, color: PORTAL_NA }] : [])];
+    ...(na > 0 ? [{ value: "NA", count: na, color: PORTAL_NA }] : []), ...(held > 0 ? [{ value: WITHHELD_VALUE, count: held, color: PORTAL_NA }] : [])];
 }
 
 /** the width a histogram is saved at, as a card draws it */
@@ -868,7 +874,7 @@ function ClinicalFacet({ c, ctx }: { c: NonNullable<ExploreCtx["explore"]>["clin
           // not the draft total. Say so rather than show two numbers
           // that cannot be reconciled.
           const disj = !!(c as any).disjunctive;
-          const shown = !disj ? c.patients : c.kind === "cat" ? c.values.reduce((n: number, v: any) => n + v.n, 0)
+          const shown = !disj ? c.patients : c.kind === "cat" ? c.values.reduce((n: number, v: any) => n + v.n, c.withheld || 0)
             : (c.bins || []).reduce((n: number, b: any) => n + b.count, 0);
           const unit = c.per === "sample" ? " samples" : " patients";
           return (
@@ -895,7 +901,7 @@ function ClinicalFacet({ c, ctx }: { c: NonNullable<ExploreCtx["explore"]>["clin
                   ...selected]),
                   summaryDownload(label, c.per, c.values.map((v: any) => ({ value: String(v.v), count: v.n })), c.na || 0, c.distinct, ctx.setExMsg,
                     (vs) => naturalOrder(vs, (v) => v.value),
-                    caseFileAction("Full Data", { kind: "full", attribute: c.attribute, per: c.per }, caseFileName({ kind: "full", attribute: c.attribute, per: c.per }, label, []), () => selectionOf(ctx), ctx.setExMsg))]} />;
+                    caseFileAction("Full Data", { kind: "full", attribute: c.attribute, per: c.per }, caseFileName({ kind: "full", attribute: c.attribute, per: c.per }, label, []), () => selectionOf(ctx), ctx.setExMsg), undefined, c.withheld)]} />;
                 const bins = (c.bins || []).filter((b: any) => b.count > 0).map((b: any) => ({ name: armLabel(c.attribute + " " + binLabel(b)), where: binClause(c.attribute, b) as Leaf }));
                 const fixed = oneValueBars(c.bins);
                 return <ChartMenu label={label} actions={[
@@ -935,7 +941,8 @@ function ClinicalFacet({ c, ctx }: { c: NonNullable<ExploreCtx["explore"]>["clin
           // stage, grade and the like read in their own order (lib/ordinal.ts); the rest by count; NA last,
           // its own slice or row, and every share is of all the chart's cases, NA among them (STS-PIE-9, STS-STM-3)
           const values: any[] = [...naturalOrder(c.values, (v: any) => String(v.v)), ...(c.na ? [{ v: "NA", n: c.na, isNa: true }] : [])];
-          const total = values.reduce((n: number, v: any) => n + v.n, 0) || 1;
+          const held = c.withheld || 0, heldTip = held.toLocaleString() + (c.per === "patient" ? " patients" : " samples") + " have a value too few share to name, or one that would give such a value away";
+          const total = values.reduce((n: number, v: any) => n + v.n, held) || 1;
           let acc = 0;
           const R = 34, CX = 36, CY = 36;
           const arcs = values.map((v: any, i: number) => {
@@ -964,6 +971,7 @@ function ClinicalFacet({ c, ctx }: { c: NonNullable<ExploreCtx["explore"]>["clin
                   const vs = keys.map((k) => byKey.get(k).v);
                   addClause(vs.length === 1 ? clause(byKey.get(keys[0])) : { kind: "clinical", attribute: c.attribute, values: vs });
                 }} />
+                {!!held && <span className="meta pad-tight" data-held data-tip={heldTip}>{WITHHELD_VALUE}: {held.toLocaleString()} ({portalFreq(100 * held / total)})</span>}
                 {(c.distinct ?? 0) > c.values.length ? (
                   <span className="meta pad-tight vlistfoot">
                     showing {c.values.length.toLocaleString()} of {c.distinct!.toLocaleString()} values{c.values.length > VALLIST_ROWS ? " · scroll for more" : ""}
@@ -976,6 +984,7 @@ function ClinicalFacet({ c, ctx }: { c: NonNullable<ExploreCtx["explore"]>["clin
           return (
             <div className="piewrap">
               <svg viewBox="0 0 72 72" className="pie" role="img" aria-label={c.attribute + " distribution"}>
+                {!!held && <circle cx={CX} cy={CY} r={R} fill={PORTAL_NA} data-tip={heldTip} />}
                 {arcs.map((a: any, i: number) => (
                   <path key={i} d={a.path} fill={a.color} className={isSel(a.v) ? "slice on" : "slice"}
                     onClick={() => pick(a.v)}
@@ -991,6 +1000,9 @@ function ClinicalFacet({ c, ctx }: { c: NonNullable<ExploreCtx["explore"]>["clin
                     <span className="pn">{a.v.n.toLocaleString()}</span>
                   </button>
                 ))}
+                {!!held && <span className="pikey" data-held data-tip={heldTip}>
+                  <span className="swatch" style={{ background: PORTAL_NA }} /><span className="pname">{WITHHELD_VALUE}</span><span className="pn">{held.toLocaleString()}</span>
+                </span>}
               </div>
             </div>
           );

@@ -66,6 +66,14 @@ describe("W2 a clinical attribute", () => {
     const f = facet(cat([60, 25], 15))!;
     assert.deepEqual([f.values.map((v) => v.n), f.na], [[60, 25], 15]);
   });
+  for (const [name, values, na, held] of [["a small value takes the next smallest with it", [60, 37, 3], 0, 40], ["an NA too", [60, 4], 36, 40], ["several small", [60, 8, 8, 8, 8, 8], 0, 40],
+    ["nothing withheld", [60, 40], 0, undefined]] as [string, number[], number, number | undefined][])
+    test("the cases whose value is not named are counted together, so shares are of everyone: " + name, () => {
+      const f = facet(cat(values, na)) as { withheld?: number; values: { n: number }[]; na?: number };
+      assert.equal(f.withheld, held);
+      assert.equal(sum(f.values.map((v) => v.n)) + (f.na || 0) + (held || 0), 100);
+    });
+  test("a withheld count that is itself small is not given", () => assert.equal((facet(cat([3, 4], 0, { patients: 100, samples: 100 })) as { withheld?: number }).withheld, undefined));
   test("an attribute known for fewer than 10 is left out whole", () => {
     assert.equal(facet(cat([4], 96)), undefined);
     assert.equal(facet(num([4], 96)), undefined);
