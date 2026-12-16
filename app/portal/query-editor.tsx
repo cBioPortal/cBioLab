@@ -165,7 +165,8 @@ export function QueryGenesDialog({ target, names, onClose, options = true, porta
       description={[narrowed, away].filter(Boolean).join(" ")}
       above={options && target ? <QueryOptionsPanel studies={target.studies} filtered={target.filters.length > 0} initial={target.options || null}
         exploreHref={exploreHref} onChange={onOptions} /> : undefined}
-      blockers={options ? chosen?.problems || [] : []} waiting={options && (!chosen || chosen.pending)}
+      blockers={options ? chosen?.problems || [] : []} waiting={options && (!chosen || chosen.pending)} portalReads={!!portal}
+      refuse={options && chosen?.options && target ? (entries) => resolveQuery(chosen.options!, entries, target.studies.length, new Set(chosen.held), chosen.expression).error || null : undefined}
       onApply={(text, c) => submit(text, c.entries.map((e) => e.text), c.genes.length)} />
   );
 }

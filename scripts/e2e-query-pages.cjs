@@ -102,6 +102,36 @@ async function main() {
       gene.hint === "https://docs.cbioportal.org/user-guide/by-page/#oql", JSON.stringify({ head, empty, gene, samples: st?.samples }));
   } catch (e) { ok(wordsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
+  // the gene box's line, as the portal's GeneSymbolValidatorMessage: invalid symbols with a bubble
+  // each (an alias replaced, a symbol not found removed, by a click), invalid OQL with the way to it,
+  // Submit refused in the portal's words; GAIN, which the portal reads, is not refused on the way there
+  const validatorName = "the gene box says what is wrong in cBioPortal's words, and its bubbles fix it";
+  try {
+    await open([STUDY]);
+    const box = dlg.locator("textarea[aria-label='OQL query']");
+    const line = dlg.locator("[data-test=geneValidator]");
+    const say = async (want) => { await page.waitForFunction((w) => (document.querySelector("[role=dialog] [data-test=geneValidator]")?.textContent || "").includes(w), want, { timeout: 60000 }); };
+    const submitTip = () => dlg.evaluate((d) => [...d.querySelectorAll("button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip"));
+    const seen = {};
+    await box.fill(""); seen.empty = await submitTip();
+    await box.fill("TP53 P53 NOTAGENE"); await say("Invalid gene symbols.");
+    seen.invalid = [await line.innerText(), await submitTip()];
+    await line.locator("button", { hasText: "P53: TP53" }).click(); await page.waitForFunction(() => document.querySelector("[role=dialog] textarea[aria-label='OQL query']").value === "TP53 TP53 NOTAGENE", null, { timeout: 10000 });
+    await line.locator("button", { hasText: "NOTAGENE" }).click(); await say("All gene symbols are valid.");
+    seen.fixed = await box.inputValue();
+    await box.fill("KRAS\nTP53: FOO("); await say("Cannot validate gene symbols because of invalid OQL.");
+    await page.waitForFunction(() => !/^waiting/.test([...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") || "waiting"), null, { timeout: 60000 });
+    seen.oql = await submitTip();
+    await dlg.getByRole("button", { name: "Click to highlight error" }).click();
+    seen.selected = await box.evaluate((t) => t.value.slice(t.selectionStart, t.selectionEnd));
+    await box.fill("KRAS: GAIN"); await say("All gene symbols are valid.");
+    await submitReady();
+    await page.keyboard.press("Escape");
+    ok(validatorName, seen.empty === "Please enter one or more gene symbols." && /^Invalid gene symbols\.\s*P53: TP53\s*NOTAGENE$/.test(seen.invalid[0].trim()) &&
+      seen.invalid[1] === "Please edit the gene symbols." && seen.fixed === "TP53 TP53" && seen.oql === "Cannot validate gene symbols because of invalid OQL." &&
+      seen.selected === "TP53: FOO(", JSON.stringify(seen));
+  } catch (e) { ok(validatorName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
   // Submit Query: 13 genes, the portal's default profiles and case set, as its own link
   const submitName = "Submit Query opens cBioPortal's OncoPrint with 13 genes, the profiles and the case set";
   try {
