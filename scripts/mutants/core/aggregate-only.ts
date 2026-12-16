@@ -54,4 +54,7 @@ export const mutants: Mutant[] = [
   { id: "study-access-assistant", layer: "cohorts", guard: "study-access", file: "lib/agent-access.ts",
     effect: "A page's assistant reads a study open to its reader by a grant.",
     find: "refuse(namedIn([page(ids), args], ids));", replace: "" },
+  { id: "aggregate-only-explored-beside", layer: "counts", guard: "unit", file: "lib/explore-withhold.ts",
+    effect: "Explore adds an aggregate-only study to an ordinary one, and the sum gives its small counts.",
+    find: "if (held) throw new WithheldError(held.study", replace: "if (false) throw new WithheldError(held!.study" },
 ];

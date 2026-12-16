@@ -210,6 +210,9 @@ go round it:
 - **Small counts are withheld from results.** Each query of an `AggregateResolver` needs a rule in
   `RULES` saying how; a query without one is refused, so a new view answers nothing until someone
   decides. Explore's answer goes through `lib/explore-withhold.ts`.
+- **Explore takes such a study on its own.** It adds its studies' counts up, so a sum less what the
+  other studies say alone would be the count withheld (`assertExploredAlone`). An analysis asks each
+  study apart, and may hold several.
 
 - **A download gives what the view gave.** `lib/method-data.ts` runs a view's queries again for its
   script's data files, and withholds their rows by the same rules.
