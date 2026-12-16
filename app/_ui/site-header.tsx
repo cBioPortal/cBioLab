@@ -3,10 +3,9 @@
 // the same order, a page's own tools (its assistant menu), "Copy link" on a page that keeps its state
 // in its URL, "Saved work", "Clear cache", the light/dark switch and the sign-in. "Saved work"
 // opens the saved-work manager over the page (app/_saved); its link is the same manager as a page.
-// On the homepage of a deployment whose queries open today's cBioPortal it is the portal's header
-// instead (`portal`): its logo and its links (lib/portal-frame.ts), the sign-in, and none of
-// cBioLab's own tools — no Saved work, Clear cache or light/dark switch, and the page held light in
-// the portal's look.
+// On the homepage it is cBioPortal's header instead (`portal`): its logo and its links
+// (lib/portal-frame.ts), the sign-in, and none of cBioLab's own tools — no Saved work, Clear cache or
+// light/dark switch, and the page held light in the portal's look.
 import { useEffect, useState } from "react";
 import { Bookmark, Loader2, RotateCcw } from "lucide-react";
 import LoginButton from "../lab/login-button.tsx";

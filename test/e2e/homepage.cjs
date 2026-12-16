@@ -1,9 +1,9 @@
-// The homepage: choosing studies, its loading state, a study row's query icon.
+// The homepage: choosing studies, its loading state, a study row's icons.
 async function homepage({ browser, ok, BASE }) {
   // The homepage, as cBioPortal's: choose studies (cancer types, data types, select all), then explore
   // them or query them by gene in the page — the list folds into "Selected Studies: … [Modify]" with
-  // the form under it, whose Submit opens the Results page; a row's icons act on that study alone (its
-  // query icon in a dialog). On the Results page, "Modify query" opens the flow in a dialog at the
+  // the form under it, whose Submit opens the Results page; a row's icons are the portal's (its summary
+  // opens that study alone in Explore). On the Results page, "Modify query" opens the flow in a dialog at the
   // form, without Explore, starting from the page's genes, and the pencil by the genes opens that query directly.
   {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
@@ -15,7 +15,7 @@ async function homepage({ browser, ok, BASE }) {
       const res = await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
       const landed = new URL(page.url()).pathname;     // the homepage itself, no longer a redirect to /lab
       await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
-      // cBioLab's own homepage keeps cBioLab's look: the portal's (data-look="portal") is QUERY_PAGES=cbioportal's alone
+      // the homepage wears the portal's look (data-look="portal"), and the lab's pages do not
       const look = await page.evaluate(() => ({ attr: document.documentElement.getAttribute("data-look"), font: getComputedStyle(document.body).fontFamily }));
       const query = page.locator("button.querybygene");
       const empty = { disabled: await query.isDisabled(), why: await query.getAttribute("data-tip") };
@@ -42,14 +42,13 @@ async function homepage({ browser, ok, BASE }) {
       await page.getByRole("checkbox", { name: /^Select all/ }).click();
       const picked = await page.locator("label.study-row.sel").count();
       const explore = await page.locator("a", { hasText: "Explore Selected Studies" }).getAttribute("href");
-      // a row's icon asks for that study alone, and does not tick it
+      // a row's icons are the portal's: the pie opens that study alone in Explore, and its info icon does not tick it
       await page.getByLabel("search studies").fill("brca_tcga");
-      await page.getByRole("button", { name: "query genes in brca_tcga", exact: true }).click();
-      const dlg = page.locator("[role=dialog].gene-query-dialog");
-      const rowTitle = await dlg.getByRole("heading").first().innerText();
+      const row = page.locator(".study-row", { hasText: "Firehose Legacy" }).first();
+      const rowSummary = await row.locator("a[aria-label^='study summary of']").getAttribute("href");
+      await row.locator("button[aria-label^='study info for']").click();
       const rowTicked = await page.locator("label.study-row.sel", { hasText: "Firehose Legacy" }).count();
-      await page.keyboard.press("Escape");
-      await dlg.waitFor({ state: "detached" });
+      const dlg = page.locator("[role=dialog].gene-query-dialog");
       await query.click();
       const form = page.locator(".gene-query-form");
       const title = (await page.locator(".selected-studies").innerText()).replace(/\s+/g, " ");
@@ -59,6 +58,7 @@ async function homepage({ browser, ok, BASE }) {
       await page.waitForURL(/\/portal\/results\?/, { timeout: 60000 });
       const q = new URL(page.url()).searchParams;
       await page.waitForFunction(() => document.querySelector(".viewcard") && !document.querySelector(".viewcard[aria-busy]"), null, { timeout: 240000 });
+      const resultsLook = await page.evaluate(() => document.documentElement.getAttribute("data-look"));
       await page.getByRole("button", { name: "Modify query" }).click();
       const modify = page.locator("[role=dialog].modifyquerydialog");
       const again = await modify.locator(".gene-query-form textarea").inputValue({ timeout: 60000 });
@@ -67,12 +67,12 @@ async function homepage({ browser, ok, BASE }) {
       await modify.waitFor({ state: "detached" });
       await page.locator("button.editgenes").click();
       const pencilGenes = await dlg.locator("textarea").inputValue(), pencilTitle = await dlg.getByRole("heading").first().innerText();
-      ok(name, res.status() === 200 && landed === "/" && look.attr === null && !/^"?Helvetica Neue\b/.test(look.font) &&
+      ok(name, res.status() === 200 && landed === "/" && look.attr === "portal" && /^"?Helvetica Neue\b/.test(look.font) && resultsLook === null &&
         empty.disabled && /select at least one study/.test(empty.why || "") && byType < all && byData < all && byData === rnaStudies && picked >= 1 &&
-        /^\/lab\?tab=explore&study=/.test(explore || "") && /^Query Breast/.test(rowTitle) && rowTicked === 0 &&
+        /^\/lab\?tab=explore&study=/.test(explore || "") && rowSummary === "/lab?tab=explore&study=brca_tcga" && rowTicked === 0 &&
         /^Selected Studies: Modify Colorectal .*\(\d+ total samples\)$/.test(title.trim()) && q.get("study") === "coadread_tcga_pub" && q.get("genes") === "KRAS: MUT\nBRAF" && again === "KRAS: MUT\nBRAF" &&
         modifyExplore === 0 && pencilGenes === "KRAS: MUT\nBRAF" && pencilTitle === "Edit genes",
-        JSON.stringify({ status: res.status(), landed, look, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowTitle, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
+        JSON.stringify({ status: res.status(), landed, look, resultsLook, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowSummary, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
     } catch (e) {
       ok(name, false, String(e.message).split("\n")[0].slice(0, 200));
     }
