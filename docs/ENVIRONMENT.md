@@ -155,6 +155,21 @@ request only, never stores it, and masks it out of every error it logs or return
 API only (never Bedrock, a base URL or another provider), with `CHAT_MODEL` if that is set for
 `CHAT_PROVIDER=anthropic`, else Sonnet 5.5.
 
+The sidebar keeps a history of conversations in the browser's `localStorage` (key
+`cohortlab.chat.history`; `lib/chat-history.ts`), opened from the clock button in its header. It lists
+the latest 30 conversations, up to 100 messages each, as **text only**: the reader's questions and the
+assistant's replies, never what the tools returned. The live conversation stays in `sessionStorage`
+with its tool results, which the resume-after-reload path needs. **Nothing is deleted by the app**: a
+reader archives a conversation (one by one; there is no clear-all) and can restore it, and past 30 the
+oldest are archived, not dropped. Conversations stay until the browser's site data is cleared. The menu
+says when some were archived to keep the list to 30, and when the browser's storage is full or blocked.
+Two tabs of a browser share the history: a tab shows the other's changes as they are made, and its
+own next change starts from them.
+
+Where the assistant is on, the patient page also shows a **Summarize** button that puts a fixed prompt
+(`lib/summarize-prompt.ts`) to it in a new conversation; it has no setting of its own, so turning the
+assistant off removes it. What it sends is described in `DATA-BOUNDARY.md`, "Known limits".
+
 Bedrock reads AWS credentials through the standard chain, re-read on every request, so a
 refreshed credentials file needs no restart. The internal instance
 (cbiolab.cbioportal.aws.mskcc.org) relies on that: it uses Bedrock with the credentials file the
