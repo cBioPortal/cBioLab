@@ -147,8 +147,9 @@ describe("D2 identifier attributes", { skip }, () => {
   });
 });
 
-/** the answer without its timing, and its event types in one order: those tied on their count come in any */
-const strip = (r: ExploreResult) => { const { stats: _s, ...rest } = r; return { ...rest, events: [...rest.events].sort((a, b) => a.type < b.type ? -1 : 1) }; };
+/** the answer without its timing, each of its lists in one order: rows tied on their count come in any */
+const strip = (r: ExploreResult) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "stats")
+  .map(([k, v]) => [k, Array.isArray(v) ? [...(v as unknown[])].sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1) : v])) as unknown as ExploreResult;
 const explore = (draft?: unknown) => buildExplore({ study: FIXTURE, conn, draft: draft as never, geneCharts: ["TP53", "STK11", "EGFR"], derived: [{ metric: "followupMonths" }, { metric: "alteredGenes" }, { metric: "lines", eventType: "Treatment" }] });
 const DRAFTS: [string, unknown][] = [["the whole study", undefined], ["women", { all: [{ kind: "clinical", attribute: "SEX", op: "=", value: "Female" }] }], ["KRAS-mutant", { all: [{ kind: "oql", q: "KRAS: MUT" }] }]];
 
