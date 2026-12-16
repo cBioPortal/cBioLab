@@ -31,17 +31,17 @@ export function filterStudies(studies: StudyInfo[], query: string, caps: Set<str
     STUDY_CAPS.every(([k, , pred]) => !caps.has(k) || pred(s)));
 }
 
-/** the search box, the data filters (a dropdown beside it) and the count; `children` are the caller's own controls */
-export function StudySearch({ query, onQuery, caps, onCaps, matches, total, children }: {
+/** the search box, the data filters (a dropdown beside it, or the caller's `filter` in its place) and the count; `children` are the caller's own controls */
+export function StudySearch({ query, onQuery, caps, onCaps, matches, total, filter, children }: {
   query: string; onQuery: (q: string) => void; caps: Set<string>; onCaps: (next: Set<string>) => void;
-  matches: number; total: number; children?: React.ReactNode;
+  matches: number; total: number; filter?: React.ReactNode; children?: React.ReactNode;
 }) {
   const toggle = (k: string) => { const n = new Set(caps); if (n.has(k)) n.delete(k); else n.add(k); onCaps(n); };
   return (
     <div className="row g5 center mt-2.5 mb-2.5">
       <Input placeholder="search name, id, or cancer type…" value={query} onChange={(e) => onQuery(e.target.value)} aria-label="search studies"
         className="h-8 min-w-64 flex-1 text-md md:text-md" />
-      <DropdownMenu>
+      {filter ?? <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className={cn("h-8 gap-1.5 font-normal", caps.size > 0 && "border-primary text-accent-foreground")}
             data-tip="show only studies that hold a kind of data">
@@ -61,7 +61,7 @@ export function StudySearch({ query, onQuery, caps, onCaps, matches, total, chil
             <DropdownMenuItem onSelect={() => onCaps(new Set())}>clear filters</DropdownMenuItem>
           </>}
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu>}
       <span className="meta">{matches.toLocaleString()} of {total.toLocaleString()}</span>
       {children}
     </div>

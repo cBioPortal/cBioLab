@@ -205,6 +205,39 @@ async function main() {
       JSON.stringify({ ...got, examples: got.examples.length, logo: logo.byteLength }));
   } catch (e) { ok(frameName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
+  // the portal's Data type filter (lib/data-type-filter.ts): its rows with the studies and samples
+  // the study list's counts give, ticking one keeps the studies that have it and hides the quick
+  // select, and a search that lists nothing greys every row
+  const typesName = "Data type: each type some study has, with its studies and samples; ticked, it filters the list and hides quick select";
+  try {
+    const list = await (await fetch(BASE + "/api/studies")).json();
+    const all = list.studies || list;
+    await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+    const filters = await page.getByRole("button", { name: /^Filters/ }).count();
+    await page.locator("button.datatypefilter").click();
+    const items = page.locator("[role=menuitemcheckbox]");
+    await items.first().waitFor({ timeout: 10000 });
+    const rowsShown = (await items.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+    // what the rows should say, from the study list's own counts
+    const NAMES = { sequencedSampleCount: "Mutations", cnaSampleCount: "CNA", mrnaRnaSeqV2SampleCount: "RNA-Seq", mrnaMicroarraySampleCount: "RNA (microarray)",
+      miRnaSampleCount: "miRNA", rppaSampleCount: "RPPA", massSpectrometrySampleCount: "Protein Mass-Spectrometry", treatmentCount: "Treatment" };
+    const want = Object.entries(NAMES).map(([id, name]) => {
+      const has = all.filter((s) => (s.dataTypes?.[id] || 0) > 0);
+      return { name, studies: has.length, samples: has.reduce((n, s) => n + s.dataTypes[id], 0) };
+    }).filter((r) => r.studies > 0).sort((a, b) => b.studies - a.studies || b.samples - a.samples).map((r) => r.name + " " + r.studies + " " + r.samples);
+    const withTreatment = all.filter((s) => (s.dataTypes?.treatmentCount || 0) > 0).length;
+    await items.filter({ hasText: /^Treatment/ }).click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    const after = { label: (await page.locator("button.datatypefilter").innerText()).replace(/\s+/g, " "),
+      listed: Number((/([\d,]+) of [\d,]+/.exec(await page.locator("section[aria-label='choose studies']").innerText()) || [])[1]?.replace(/,/g, "")),
+      quick: await page.getByText("Quick select:").count() };
+    ok(typesName, filters === 0 && JSON.stringify(rowsShown) === JSON.stringify(want) && after.listed === withTreatment &&
+      new RegExp("^Data type ?1 / " + want.length).test(after.label) && after.quick === 0,
+      JSON.stringify({ filters, rowsShown, want, after, withTreatment }));
+  } catch (e) { ok(typesName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
   // the query form in the page (QueryContainer): Query By Gene folds the list into "Selected Studies:
   // [Modify] <name> (N total samples)" with the form under it; Modify opens the list again, the
   // selection and the typed genes kept, and the selection stays in the address

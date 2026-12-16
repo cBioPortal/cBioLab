@@ -117,7 +117,7 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
       {header}
       {filterPills}
       {aboveList}
-      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples"
+      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples" dataTypes
         actions={(id) => <StudyRowActions id={id} acts={{
           explore: { title: "explore " + id + " — its summary, on its own", href: exploreHref([id]) },
           analyze: { title: "start an analysis of all of " + id, href: analyzeHref(id) },

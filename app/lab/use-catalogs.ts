@@ -4,6 +4,7 @@
 // molecular profiles across a result's studies. While a key changes the previous answer stays
 // on screen, with the query's fetching state saying it is being replaced.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { Typed } from "../../lib/data-type-filter.ts";
 import type { AnalysisResult } from "../../lib/types.ts";
 import type { StudyAccess } from "../../lib/view-coverage.ts";
 import { api } from "./api.ts";
@@ -19,6 +20,8 @@ export type StudyInfo = {
   access?: StudyAccess;
   /** whether the cBioPortal at PORTAL_URL holds it (lib/legacy-link.ts portalHold) */
   portal?: PortalHold;
+  /** its counts for the query page's Data type filter (lib/data-type-filter.ts) */
+  dataTypes?: Typed["dataTypes"];
 };
 export type TrackAttrs = {
   key: string;

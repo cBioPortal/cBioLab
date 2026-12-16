@@ -5,11 +5,14 @@ import { chQuery, type ChConn } from "./ch.ts";
 import { sq } from "./compiler.ts";
 import { isRestrictedStudy } from "./federation.ts";
 import { syncedStudiesSql } from "./annotation-store.ts";
+import type { DataTypeId } from "./data-type-filter.ts";
 
 export type StudyRow = {
   id: string; name: string; cancerType: string;
   patients: number; samples: number; timelinePatients: number;
   caps: Record<string, boolean>; oncokb: boolean;
+  /** its count for each of the query page's data types (lib/data-type-filter.ts); a peer's may lack it */
+  dataTypes?: Partial<Record<DataTypeId, number>>;
   /** which instance holds it — federation-aware catalog */
   instance: string; instanceLabel: string;
 };
@@ -48,6 +51,9 @@ export async function studiesFor(conn: ChConn): Promise<StudyRow[]> {
     "GROUP BY id");
   const gpMap = new Map<string, Set<string>>(gp.data.map((x) => [x.id, new Set(x.types)]));
 
+  const [dt, tr] = await Promise.all([q(dataTypesSql(db)), q(treatmentPatientsSql(db))]);
+  const dtMap = new Map(dt.data.map((x) => [x.id, x] as const)), trMap = new Map(tr.data.map((x) => [x.id, x] as const));
+
   const toc = await q("SELECT type_of_cancer_id AS id, name FROM " + db + ".type_of_cancer");
   const tocMap = new Map<string, string>(toc.data.map((x) => [x.id, x.name]));
 
@@ -72,9 +78,48 @@ export async function studiesFor(conn: ChConn): Promise<StudyRow[]> {
         protein: types.has("PROTEIN_LEVEL"), ga: types.has("GENERIC_ASSAY"), seg: seg.has(x.id)
       },
       oncokb: oncokb.has(x.id),
+      dataTypes: dataTypesOf(dtMap.get(x.id), trMap.get(x.id)),
       instance: conn.id, instanceLabel: conn.label
     };
   });
+}
+
+/**
+ * Each study's counts for the query page's "Data type" filter, as cBioPortal's backend computes them
+ * (cbioportal src/main/resources/mappers/clickhouse/cancerstudy/CancerStudyMapper.xml,
+ * getCancerStudiesMetadata): the size of the study's sample list named by each suffix — `_sequenced`,
+ * `_cna`, `_rna_seq_v2_mrna`, `_mrna`, `_microrna`, `_rppa`, `_protein_quantification` — and, for
+ * Treatment, its patients with a Treatment event. A study without such a list counts 0.
+ */
+export const DATA_TYPE_LISTS: [DataTypeId, string][] = [
+  ["sequencedSampleCount", "_sequenced"], ["cnaSampleCount", "_cna"], ["mrnaRnaSeqV2SampleCount", "_rna_seq_v2_mrna"],
+  ["mrnaMicroarraySampleCount", "_mrna"], ["miRnaSampleCount", "_microrna"], ["rppaSampleCount", "_rppa"],
+  ["massSpectrometrySampleCount", "_protein_quantification"],
+];
+
+/** the studies' sample-list sizes for each data type, by study (a study with none of these lists has no row) */
+export function dataTypesSql(db: string): string {
+  return "SELECT cs.cancer_study_identifier AS id,\n" +
+    DATA_TYPE_LISTS.map(([id, suffix]) => "       countIf(sl.stable_id = concat(cs.cancer_study_identifier, " + sq(suffix) + ")) AS " + id).join(",\n") + "\n" +
+    "FROM " + db + ".sample_list_list sll\n" +
+    "JOIN " + db + ".sample_list sl ON sll.list_id = sl.list_id\n" +
+    "JOIN " + db + ".cancer_study cs ON sl.cancer_study_id = cs.cancer_study_id\n" +
+    "GROUP BY id";
+}
+
+/** the studies' patients with a Treatment event, by study */
+export function treatmentPatientsSql(db: string): string {
+  return "SELECT cancer_study_identifier AS id, uniqExact(patient_unique_id) AS treatmentCount\n" +
+    "FROM " + db + ".clinical_event_data_derived\n" +
+    "WHERE event_type IN ('Treatment', 'TREATMENT')\n" +
+    "GROUP BY id";
+}
+
+function dataTypesOf(lists: Record<string, string> | undefined, treatment: Record<string, string> | undefined): Partial<Record<DataTypeId, number>> {
+  const out: Partial<Record<DataTypeId, number>> = {};
+  for (const [id] of DATA_TYPE_LISTS) out[id] = Number(lists?.[id] || 0);
+  out.treatmentCount = Number(treatment?.treatmentCount || 0);
+  return out;
 }
 
 /** A study's own words for the Explore header (study-header-cases.md): its name, description and PubMed id; null when this connection does not hold it. */

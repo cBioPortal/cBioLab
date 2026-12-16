@@ -1,6 +1,6 @@
 // The homepage: choosing studies, its loading state, a study row's query icon.
 async function homepage({ browser, ok, BASE }) {
-  // The homepage, as cBioPortal's: choose studies (cancer types, filters, select all), then explore
+  // The homepage, as cBioPortal's: choose studies (cancer types, data types, select all), then explore
   // them or query them by gene in the page — the list folds into "Selected Studies: … [Modify]" with
   // the form under it, whose Submit opens the Results page; a row's icons act on that study alone (its
   // query icon in a dialog). On the Results page, "Modify query" opens the flow in a dialog at the
@@ -23,12 +23,15 @@ async function homepage({ browser, ok, BASE }) {
       await page.locator("nav[aria-label='cancer types'] button").nth(1).click();
       const byType = await rows();
       await page.locator("nav[aria-label='cancer types'] button").first().click();
-      await page.getByRole("button", { name: /^Filters/ }).click();
-      await page.getByRole("menuitemcheckbox", { name: "mRNA" }).click();
+      // the portal's Data type filter (lib/data-type-filter.ts): RNA-Seq keeps the studies with an RNA-Seq list
+      await page.locator("button.datatypefilter").click();
+      const rnaSeq = page.getByRole("menuitemcheckbox", { name: /^RNA-Seq\b/ });
+      const rnaStudies = Number((/^RNA-Seq\s+(\d+)/.exec((await rnaSeq.innerText()).replace(/\s+/g, " ")) || [])[1]);
+      await rnaSeq.click();
       await page.keyboard.press("Escape");
       const byData = await rows();
-      await page.getByRole("button", { name: /^Filters/ }).click();
-      await page.getByRole("menuitemcheckbox", { name: "mRNA" }).click();
+      await page.locator("button.datatypefilter").click();
+      await page.getByRole("menuitemcheckbox", { name: /^RNA-Seq\b/ }).click();
       await page.keyboard.press("Escape");
       await page.getByLabel("search studies").fill("coadread_tcga_pub");
       await page.getByRole("checkbox", { name: /^Select all/ }).click();
@@ -60,11 +63,11 @@ async function homepage({ browser, ok, BASE }) {
       await page.locator("button.editgenes").click();
       const pencilGenes = await dlg.locator("textarea").inputValue(), pencilTitle = await dlg.getByRole("heading").first().innerText();
       ok(name, res.status() === 200 && landed === "/" &&
-        empty.disabled && /select at least one study/.test(empty.why || "") && byType < all && byData < all && picked >= 1 &&
+        empty.disabled && /select at least one study/.test(empty.why || "") && byType < all && byData < all && byData === rnaStudies && picked >= 1 &&
         /^\/lab\?tab=explore&study=/.test(explore || "") && /^Query Breast/.test(rowTitle) && rowTicked === 0 &&
         /^Selected Studies: Modify Colorectal .*\(\d+ total samples\)$/.test(title.trim()) && q.get("study") === "coadread_tcga_pub" && q.get("genes") === "KRAS: MUT\nBRAF" && again === "KRAS: MUT\nBRAF" &&
         modifyExplore === 0 && pencilGenes === "KRAS: MUT\nBRAF" && pencilTitle === "Edit genes",
-        JSON.stringify({ status: res.status(), landed, empty, rows: [all, byType, byData], picked, explore, rowTitle, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
+        JSON.stringify({ status: res.status(), landed, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowTitle, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
     } catch (e) {
       ok(name, false, String(e.message).split("\n")[0].slice(0, 200));
     }

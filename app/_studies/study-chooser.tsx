@@ -12,9 +12,13 @@ import type { StudyInfo } from "../lab/use-catalogs.ts";
 import { selectionStats, type CountUnit } from "../../lib/study-selection-stats.ts";
 import { parseQuickSelect, quickSelectStudies } from "../../lib/quick-select.ts";
 import { usePublicEnv } from "../_env/public-env-context.tsx";
+import { DataTypeFilter } from "./data-type-filter.tsx";
+import { hasDataTypes, type DataTypeId } from "../../lib/data-type-filter.ts";
 import { cn } from "../../lib/cn";
 
-export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, className }: {
+const NO_CAPS = new Set<string>();
+
+export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, className }: {
   studies: StudyInfo[];
   /** the study list is still loading: the chooser stands as a skeleton of itself */
   loading?: boolean;
@@ -29,6 +33,8 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   addAllLimit?: number;
   /** what a row counts: samples, as cBioPortal's query page does, or patients (the default, Explore's) */
   unit?: CountUnit;
+  /** cBioPortal's "Data type" filter (data-type-filter.tsx) in place of the data Filters */
+  dataTypes?: boolean;
   className?: string;
 }) {
   const quickEnv = usePublicEnv().QUICK_SELECT_BUTTONS;
@@ -36,13 +42,14 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   const [ownQuery, setOwnQuery] = useState("");
   const [ownCaps, setOwnCaps] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState<string | null>(null);
-  const q = query ?? ownQuery, c = caps ?? ownCaps;
+  const [typesTicked, setTypesTicked] = useState<DataTypeId[]>([]);
+  const q = query ?? ownQuery, c = dataTypes ? NO_CAPS : caps ?? ownCaps;
   const types = useMemo(() => {
     const n = new Map<string, number>();
     for (const s of studies) n.set(s.cancerType || "Other", (n.get(s.cancerType || "Other") || 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [studies]);
-  const hits = filterStudies(studies, q, c).filter((s) => !type || (s.cancerType || "Other") === type);
+  const hits = filterStudies(studies, q, c).filter((s) => (!type || (s.cancerType || "Other") === type) && hasDataTypes(s, typesTicked));
   const union = (ids: string[]) => onChange([...new Set([...selected, ...ids])]);
   const hitIds = new Set(hits.map((h) => h.id));
   const listed = selected.filter((id) => hitIds.has(id)).length;
@@ -76,11 +83,12 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
         </ul>
       </nav>
       <div className="min-w-0">
-        <StudySearch query={q} onQuery={onQuery ?? setOwnQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length} />
+        <StudySearch query={q} onQuery={onQuery ?? setOwnQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length}
+          filter={dataTypes ? <DataTypeFilter all={studies} shown={hits} checked={typesTicked} onChecked={setTypesTicked} /> : undefined} />
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
           {/* the portal's quick select (lib/quick-select.ts), shown, as there, while no search or filter narrows the list */}
           {quick.error && <span className="text-sm text-destructive">{quick.error}</span>}
-          {!q.trim() && !c.size && quick.buttons.length > 0 && <>
+          {!q.trim() && !c.size && !typesTicked.length && quick.buttons.length > 0 && <>
             <span className="text-sm text-muted-foreground">Quick select:</span>
             {quick.buttons.map((b) => {
               const ids = quickSelectStudies(b, hits.map((h) => h.id));

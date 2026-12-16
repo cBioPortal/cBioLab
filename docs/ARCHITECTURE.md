@@ -444,7 +444,9 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   AACR GENIE notice; cBioLab's own Saved work, Clear cache and light/dark switch are not shown, and the
   page is held light. One study chooser serves it, Explore's picker and
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
-  data Filters, the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`),
+  data Filters — on the homepage the portal's "Data type" filter in their place, its counts each
+  study's sample lists as cBioPortal's backend counts them (`lib/study-list.ts` `dataTypesSql`,
+  `lib/data-type-filter.ts`) — the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,
   in the dialog or in place).
 - **WebMCP (`lib/webmcp.ts`)** — every page's tools for the researcher's assistant in the
