@@ -29,10 +29,13 @@ async function homepage({ browser, ok, BASE }) {
       const rnaStudies = Number((/^RNA-Seq\s+(\d+)/.exec((await rnaSeq.innerText()).replace(/\s+/g, " ")) || [])[1]);
       await rnaSeq.click();
       await page.keyboard.press("Escape");
+      // the menu fades out: a click on its button before it has gone does not open it again
+      await page.locator("[role=menu]").waitFor({ state: "detached" });
       const byData = await rows();
       await page.locator("button.datatypefilter").click();
       await page.getByRole("menuitemcheckbox", { name: /^RNA-Seq\b/ }).click();
       await page.keyboard.press("Escape");
+      await page.locator("[role=menu]").waitFor({ state: "detached" });
       await page.getByLabel("search studies").fill("coadread_tcga_pub");
       await page.getByRole("checkbox", { name: /^Select all/ }).click();
       const picked = await page.locator("label.study-row.sel").count();
