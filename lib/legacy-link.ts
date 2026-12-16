@@ -163,7 +163,7 @@ export function legacyLink(p: LegacyPage, where: LegacyWhere, held: Record<strin
 }
 
 /**
- * "Explore selected studies" on the portal: its Study View of the studies (urls.ts
+ * "Explore Selected Studies" on the portal: its Study View of the studies (urls.ts
  * getStudySummaryUrl: /study?id=a,b), or why not. Refused as the portal's query page refuses it
  * (QueryContainer sampleLimitedReached): several studies holding more than `max` samples, its
  * studyview_max_samples_selected, of which 0 is no limit. `samples`: the studies' samples together.
@@ -176,7 +176,7 @@ export function legacyStudyView(studies: string[], held: Record<string, PortalHo
 }
 
 /**
- * How "Submit query" reaches the portal's Results page: a link to its OncoPrint, or, past
+ * How "Submit Query" reaches the portal's Results page: a link to its OncoPrint, or, past
  * LEGACY_URL_MAX, a form posted to /results, which the portal takes for a query too long for a URL
  * (its IndexPageController and HttpRequestUtils.getPostData; the frontend's handlePostedSubmission
  * moves the fields into the page's address); or why neither.

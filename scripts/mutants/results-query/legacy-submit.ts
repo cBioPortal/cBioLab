@@ -1,4 +1,4 @@
-// Planted bugs: the homepage's Submit query and Explore selected studies on today's cBioPortal
+// Planted bugs: the homepage's Submit Query and Explore Selected Studies on today's cBioPortal
 // (lib/legacy-link.ts legacyResultsSubmit, legacyStudyView; lib/query-options.ts legacyCaseIds;
 // issue #518). How they are planted and run: scripts/check-mutants.ts.
 import type { GuardCommands, Mutant } from "../types.ts";
@@ -10,7 +10,7 @@ export const mutants: Mutant[] = [
     effect: "A query whose user-defined case list makes a link past 8,000 characters goes out as that link anyway, which browsers and servers cut, so cBioPortal opens it with part of the case list or not at all.",
     find: "if (href.length <= LEGACY_URL_MAX) return { method: \"GET\"", replace: "if (true) return { method: \"GET\"" },
   { id: "legacy-study-view-limit-one-study", layer: "cohorts", guard: "unit", file: "lib/legacy-link.ts",
-    effect: "Explore selected studies refuses one large study (over cBioPortal's studyview_max_samples_selected), which the portal opens; it limits several studies only.",
+    effect: "Explore Selected Studies refuses one large study (over cBioPortal's studyview_max_samples_selected), which the portal opens; it limits several studies only.",
     find: "if (max !== 0 && studies.length > 1 && samples > max)", replace: "if (max !== 0 && samples > max)" },
   { id: "legacy-case-ids-first-sample-only", layer: "cohorts", guard: "unit", file: "lib/query-options.ts",
     effect: "A user-defined case list typed by patient ID sends only each patient's first sample to cBioPortal, so a patient's metastasis or second sample is left out of the query.",

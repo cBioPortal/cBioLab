@@ -161,7 +161,7 @@ export function QueryGenesDialog({ target, names, onClose, options = true, porta
   return (
     <GeneQueryDialog open={!!target} onOpenChange={(o) => { if (!o) { setChosen(null); onClose(); } }} mode="oql" value={target?.query || ""}
       max={portal ? Infinity : RESULTS_MAX_GENES}
-      title={target?.title || "Query " + what} applyLabel="Submit query"
+      title={target?.title || "Query " + what} applyLabel="Submit Query"
       description={[narrowed, away].filter(Boolean).join(" ")}
       above={options && target ? <QueryOptionsPanel studies={target.studies} filtered={target.filters.length > 0} initial={target.options || null}
         exploreHref={exploreHref} onChange={onOptions} /> : undefined}
@@ -173,5 +173,5 @@ export function QueryGenesDialog({ target, names, onClose, options = true, porta
 /** the dialog's word on where Submit goes, when it is cBioPortal */
 function leaving(studies: string[], portal: Record<string, PortalHold | undefined>): string {
   const h = studies.map((s) => portal[s]).find((x): x is { portal: string } => !!x && "portal" in x);
-  return h ? "Submit query opens the Results page on cBioPortal (" + h.portal.replace(/^https?:\/\//, "").replace(/\/+$/, "") + ")." : "";
+  return h ? "Submit Query opens the Results page on cBioPortal (" + h.portal.replace(/^https?:\/\//, "").replace(/\/+$/, "") + ")." : "";
 }

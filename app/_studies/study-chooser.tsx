@@ -9,6 +9,7 @@ import { CHIP } from "../_ui/toolbar.ts";
 import { Choice } from "../_ui/choice.tsx";
 import { StudySearch, StudyRows, filterStudies } from "./study-list.tsx";
 import type { StudyInfo } from "../lab/use-catalogs.ts";
+import { selectionStats, type CountUnit } from "../../lib/study-selection-stats.ts";
 import { cn } from "../../lib/cn";
 
 /** the quick selects: a named set of studies, by a test on each */
@@ -16,7 +17,7 @@ const QUICK: [string, string, (s: StudyInfo) => boolean][] = [
   ["TCGA PanCancer Atlas", "every TCGA PanCancer Atlas study: one pipeline, so their expression can be compared across studies", (s) => /pan_can_atlas/.test(s.id)],
 ];
 
-export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, className }: {
+export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, className }: {
   studies: StudyInfo[];
   /** the study list is still loading: the chooser stands as a skeleton of itself */
   loading?: boolean;
@@ -29,6 +30,8 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   actions?: (id: string) => React.ReactNode;
   /** the most studies "add all" may select at once, when each costs something (Explore's facets) */
   addAllLimit?: number;
+  /** what a row counts: samples, as cBioPortal's query page does, or patients (the default, Explore's) */
+  unit?: CountUnit;
   className?: string;
 }) {
   const [ownQuery, setOwnQuery] = useState("");
@@ -93,7 +96,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
           <span className="flex-1" />
           <Button variant="ghost" size="xs" className={CHIP} disabled={!selected.length} onClick={() => onChange([])}>clear selection</Button>
         </div>
-        <StudyRows hits={hits} selected={selected} actions={actions}
+        <StudyRows hits={hits} selected={selected} actions={actions} unit={unit}
           onToggle={(id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])}
           selectAll={{
             label: "Select all " + hits.length.toLocaleString() + " listed",
@@ -134,19 +137,19 @@ function StudyChooserSkeleton({ className }: { className?: string }) {
   );
 }
 
-/** "N studies selected (M patients)", or what is available before anything is */
+/**
+ * cBioPortal's count line (StudySelectorStats): "N studies available (M samples)", or "N studies
+ * selected (M samples)" with Deselect all; its numbers as it writes them, without separators
+ */
 export function SelectionStats({ studies, selected, onClear, loading }: { studies: StudyInfo[]; selected: string[]; onClear?: () => void; loading?: boolean }) {
-  if (loading && !selected.length) return <span data-tw className="skeleton inline-block h-4 w-56 align-middle" role="status" aria-label="counting studies" />;
-  const byId = new Map(studies.map((s) => [s.id, s] as const));
-  const pts = (ids: string[]) => ids.reduce((n, id) => n + (byId.get(id)?.patients ?? 0), 0);
+  if (loading) return <span data-tw className="skeleton inline-block h-4 w-56 align-middle" role="status" aria-label="counting studies" />;
+  const st = selectionStats(studies, selected, "samples");
   return (
     <span data-tw className="inline-flex flex-wrap items-baseline gap-x-2 text-md">
-      {selected.length
-        ? <><strong className="tabular-nums">{selected.length.toLocaleString()}</strong> {selected.length === 1 ? "study" : "studies"} selected
-            <span className="text-muted-foreground tabular-nums">({pts(selected).toLocaleString()} patients)</span>
-            {onClear && <Button variant="link" size="inline" onClick={onClear}>deselect all</Button>}</>
-        : <><strong className="tabular-nums">{studies.length.toLocaleString()}</strong> studies available
-            <span className="text-muted-foreground tabular-nums">({pts(studies.map((s) => s.id)).toLocaleString()} patients)</span></>}
+      <span data-tip={"the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples; a sample in two studies counts twice"}>
+        <strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples)
+      </span>
+      {onClear && st.verb === "selected" && <Button variant="link" size="inline" onClick={onClear}>Deselect all</Button>}
     </span>
   );
 }

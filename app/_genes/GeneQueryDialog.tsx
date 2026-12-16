@@ -86,7 +86,7 @@ export interface GeneQueryDialogProps {
   max?: number;
   /** in "genes" mode, whether `[A B]` merged rows are taken (the oncoprint's) */
   groups?: boolean;
-  /** what the confirming button says, when it does more than apply the text ("Submit query") */
+  /** what the confirming button says, when it does more than apply the text ("Submit Query") */
   applyLabel?: string;
 }
 
@@ -97,6 +97,10 @@ export function GeneQueryDialog(p: GeneQueryDialogProps) {
     </Dialog>
   );
 }
+
+/** what cBioPortal's query page says in its empty gene box, and where its OQL hint goes (GeneSetSelector, OQLTextArea) */
+export const PORTAL_GENES_PLACEHOLDER = "Enter HUGO Gene Symbols, Gene Aliases, or OQL";
+export const OQL_DOCS = "https://docs.cbioportal.org/user-guide/by-page/#oql";
 
 const PLACEHOLDER: Record<GeneQueryMode, string> = {
   oql: "KRAS: MUT\nBRAF: V600E\nCDKN2A: HOMDEL",
@@ -118,8 +122,10 @@ export interface GeneEditorStatus {
  * for a dialog (GeneQueryDialog) or a page that asks for genes in place (the homepage's query step).
  * It keeps the text being typed to itself and reports it, with what it says, through `onChange`.
  */
-export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, sideClass }: {
+export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, sideClass, placeholder }: {
   mode: GeneQueryMode;
+  /** what the empty box says (by default an example of the mode's syntax) */
+  placeholder?: string;
   /** the text it starts from */
   value: string;
   onChange?: (status: GeneEditorStatus) => void;
@@ -213,7 +219,7 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
             {setError && <p className="m-0 text-sm text-destructive">{setError}</p>}
             <Textarea ref={area} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} rows={6}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked) onSubmit?.(); }}
-              aria-label={mode === "oql" ? "OQL query" : "gene list"} placeholder={PLACEHOLDER[mode] + (groups ? " [\"RTK\" EGFR ERBB2 MET]" : "")}
+              aria-label={mode === "oql" ? "OQL query" : "gene list"} placeholder={placeholder ?? PLACEHOLDER[mode] + (groups ? " [\"RTK\" EGFR ERBB2 MET]" : "")}
               className="min-h-36 bg-paper font-mono text-md md:text-md" />
             {/* every entry as it reads */}
             <div className="rounded-md border" aria-live="polite">
@@ -334,9 +340,12 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
       {above}
       {(() => {
         const editor = <GeneQueryEditor mode={mode} value={value} min={min} max={max} groups={groups} onChange={setStatus} onSubmit={apply}
-          sideClass="max-h-[max(10rem,calc(88vh-15rem))]" />;
-        // with the form above, the genes are its third step, in a well of their own like the others
-        return above ? <section className={cn(STEP_WELL, "gap-2")}><StepHeading n={3} label="Enter Genes:" hint={how} />{editor}</section> : editor;
+          sideClass="max-h-[max(10rem,calc(88vh-15rem))]" placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} />;
+        // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
+        return above ? <section className={cn(STEP_WELL, "gap-2")}>
+          <StepHeading n={3} label="Enter Genes:" hint={how}
+            aside={<a className="text-link underline" href={OQL_DOCS} target="_blank" rel="noreferrer">Hint: Learn Onco Query Language (OQL) to write more powerful queries</a>} />
+          {editor}</section> : editor;
       })()}
       <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 items-center gap-2 border-t bg-card px-6 py-3">
         {failed

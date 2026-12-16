@@ -426,9 +426,10 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   views differ from the page's defaults (`?changes=`, `page-changes.ts`), tied to the kinds of the
   page's views in order, so changes made on another layout are refused and said so rather than
   applied to the wrong view; the defaults themselves are rebuilt from the query.
-- **The homepage (`/`, `app/_home/`)** — cBioPortal's: choose studies, then **Explore selected
-  studies** (the lab's Explore, `/lab?tab=explore&study=a,b`) or **Query by gene** (the gene query
-  dialog, whose Submit opens the Results page). The deployment's `QUERY_PAGES`
+- **The homepage (`/`, `app/_home/`)** — cBioPortal's, in its words and with its sample counts
+  (`lib/study-selection-stats.ts`): choose studies, then **Query By Gene** (the gene query dialog,
+  whose Submit Query opens the Results page) OR **Explore Selected Studies** (the lab's Explore,
+  `/lab?tab=explore&study=a,b`). The deployment's `QUERY_PAGES`
   (`lib/results-settings.ts`) says whose pages these are: unset, today's cBioPortal's — its Study View
   and its Results page at `PORTAL_URL`, the query sent as the portal's own query page sends it
   (`lib/legacy-link.ts` `legacyStudyView`, `legacyResultsSubmit`; a user-defined case list as its

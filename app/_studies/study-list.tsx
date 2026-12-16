@@ -9,6 +9,7 @@ import { Input } from "../_ui/input";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../_ui/dropdown-menu";
 import { cn } from "../../lib/cn";
 import type { StudyInfo } from "../lab/use-catalogs.ts";
+import type { CountUnit } from "../../lib/study-selection-stats.ts";
 
 /** the capability filters, each a test on a study row */
 export const STUDY_CAPS: [string, string, (s: StudyInfo) => boolean][] = [
@@ -84,8 +85,10 @@ export interface SelectAll { checked: boolean | "indeterminate"; onChange: () =>
  * holds "select all" over the rows listed. `actions` draws a row's own buttons (the quick jumps),
  * which act on that study alone.
  */
-export function StudyRows({ hits, selected, onToggle, selectAll, actions }: {
+export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit = "patients" }: {
   hits: StudyInfo[];
+  /** the count column: samples, written as cBioPortal's query page writes them (no separators), or patients */
+  unit?: CountUnit;
   selected: string[]; onToggle: (id: string) => void;
   selectAll?: SelectAll;
   actions?: (id: string) => React.ReactNode;
@@ -100,7 +103,7 @@ export function StudyRows({ hits, selected, onToggle, selectAll, actions }: {
                 <span className="normal-case tracking-normal text-sm">{selectAll.label}</span>
               </label>
             : <><span /><span /></>}
-          <span>Cancer type</span><span className="pts">Patients</span><span />
+          <span>Cancer type</span><span className="pts">{unit === "samples" ? "Samples" : "Patients"}</span><span />
         </div>
       )}
       {hits.slice(0, STUDY_ROWS_SHOWN).map((s) => (
@@ -108,7 +111,7 @@ export function StudyRows({ hits, selected, onToggle, selectAll, actions }: {
           <Checkbox checked={selected.includes(s.id)} onCheckedChange={() => onToggle(s.id)} aria-label={"stage " + s.name} />
           <StudyName s={s} />
           <span className="meta">{s.cancerType}</span>
-          <span className="meta pts">{s.patients.toLocaleString()}</span>
+          <span className="meta pts">{unit === "samples" ? String(s.samples) : s.patients.toLocaleString()}</span>
           {actions ? actions(s.id) : <span />}
         </label>
       ))}
