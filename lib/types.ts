@@ -1174,6 +1174,8 @@ export interface DerivedRequest {
 }
 export interface ExploreResult {
   study: string; studies?: string[]; draftCount: number | null;
+  /** set when a selected study is aggregate-only: counts under this many are left out (lib/explore-withhold.ts) */
+  withheld?: number;
   /** clinical attributes the draft filters on that no selected study declares (a filter on one selects nobody) */
   unknownAttributes?: string[];
   /** the OncoKB pin when the gene tables and gene charts count drivers only; absent when they count every alteration */

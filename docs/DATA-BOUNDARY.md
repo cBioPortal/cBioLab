@@ -193,6 +193,40 @@ is a statement of intent, not access control. Per-caller tokens (or mTLS), check
 before the op runs, and an access log on the peer are the next step. Answers containing a
 peer's patients also enter the coordinator's result cache (same trust boundary as its own).
 
+## Aggregate-only studies
+
+`AGGREGATE_ONLY_STUDIES` and `AGGREGATE_ONLY_INSTANCES` hold a study of this deployment's own
+databases to aggregates, with no federation involved. A count can name a patient as an id does, so
+three rules apply beyond the missing methods above (`lib/aggregate-only.ts`), each where nothing can
+go round it:
+
+- **Identifier attributes are not there.** A clinical attribute named like an identifier
+  (`OTHER_PATIENT_ID`, `PATIENT_DISPLAY_NAME`, a report's file name) is left out by `clinicalTable`
+  and `clinicalMetaTable`, which every reader of clinical data goes through; a cohort clause on one
+  is refused. One under an unrecognised name is covered by the minimum, since its values are each
+  held by too few patients to be listed.
+- **A cohort has a minimum size**, `AGGREGATE_ONLY_MIN_COUNT` (10). `compileCohortDef` wraps the
+  compiled cohort in a check the database runs, so every statement holding the cohort carries it.
+- **Small counts are withheld from results.** Each query of an `AggregateResolver` needs a rule in
+  `RULES` saying how; a query without one is refused, so a new view answers nothing until someone
+  decides. Explore's answer goes through `lib/explore-withhold.ts`.
+- **Explore takes such a study on its own.** It adds its studies' counts up, so a sum less what the
+  other studies say alone would be the count withheld (`assertExploredAlone`). An analysis asks each
+  study apart, and may hold several.
+
+Views with no rules yet, and so refused for these studies: every one on `viewAggregate` but survival
+and overlap (enrichment, genome, pathways, cancertypes, incidence, labs, ...), and hotspots.
+
+What this does not stop:
+
+- **How many have no recorded value.** A frequency needs its denominator, so "97 profiled" beside a
+  cohort of 100 says 3 were not measured. That is said of the data, not of a finding in a patient.
+- **Differencing.** Two allowed cohorts that differ by one patient give that patient away by
+  subtraction. Only a limit on, or a log of, what one reader asks would address it.
+- **Single values in a distribution.** A survival curve steps at each patient's own time, and a
+  numeric attribute's minimum, maximum and quantiles are some patient's values. They carry no id.
+- **Who is asking.** The settings are the deployment's: every reader gets the same answer.
+
 ## Federation: where it stands
 
 Three modes, of which the prototype offers the two through the federation API:

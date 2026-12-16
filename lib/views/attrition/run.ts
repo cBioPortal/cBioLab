@@ -3,6 +3,7 @@ import type { CohortDef, ViewResult } from "../../types.ts";
 import { cohortClauses, describeClause } from "../../cohort2.ts";
 import { withCohortDefinitions } from "../../federation.ts";
 import type { ViewRun } from "../run.ts";
+import { isSmall, tooFew, WithheldError } from "../../aggregate-only.ts";
 import { overLimit } from "../shared.ts";
 import type { AttritionView, AttritionPanel } from "./types.ts";
 import { attritionMethod } from "./method.ts";
@@ -40,6 +41,8 @@ export async function runAttrition(view: AttritionView, ctx: ViewRun): Promise<V
     };
     const counts = await Promise.all([0, ...clauses.map((_, i) => i + 1)].map(countAt));
     const base = counts[0];
+    const closed = studies.filter((st) => resolvers[st].instance.mode === "aggregate-only" && resolvers[st].instance.id !== "peer");
+    if (closed.length) counts.slice(1).forEach((n, i) => { if (isSmall(counts[i] - n)) throw new WithheldError(tooFew("“" + describeClause(clauses[i]) + "” leaves out", closed.join(", "))); });
     const steps = clauses.map((c, i) => ({
       label: describeClause(c),
       n: counts[i + 1],

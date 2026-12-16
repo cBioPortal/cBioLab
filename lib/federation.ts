@@ -87,6 +87,7 @@ import type { StudyAccess } from "./view-coverage.ts";
 import type { OncoprintPeer } from "./oncoprint.ts";
 import { PATIENT_ID, patientEventsSql, patientSamplesSql, toEvents, toSamples } from "./patient-timeline.ts";
 import { clinicalTable, clinicalMetaTable, ATTR_NAME_RE } from "./custom-data.ts";
+import { aggregateOnlyInstances, aggregateOnlyStudies, assertStatementAllowed, assertWithheld, isAggregateOnly, isPooledLabel, minCount, withholdRows } from "./aggregate-only.ts";
 import { PATIENT_KINDS, type PatientKind } from "./disclosure.ts";
 import { finiteSql } from "./sql-number.ts";
 import { PUTATIVE_DRIVER, resolveDrivers, type DriverSettings, type ResolvedDrivers } from "./driver-settings.ts";
@@ -114,7 +115,11 @@ export interface Instance {
 }
 
 /** profiled/altered for one alteration type alone */
-export interface TypeCounts { profiled: number; altered: number }
+export interface TypeCounts {
+  /** either is null when an aggregate-only study withholds it (lib/aggregate-only.ts) */
+  profiled: number | null;
+  altered: number | null;
+}
 /**
  * per (cohort, gene) alteration tallies — the compare view's atom. `profiled`/`altered`/`driver`
  * combine mutation+CNA+structural-variant, matching the oncoprint's "any alteration" convention;
@@ -323,15 +328,6 @@ async function buildRouting(): Promise<Map<string, ChConn>> {
   return map;
 }
 
-/** Instances the deployment treats as aggregate-only (prototype switch). */
-function aggregateOnlyIds(): string[] {
-  return (setting("AGGREGATE_ONLY_INSTANCES") || "").split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
-}
-/** Studies forced aggregate-only regardless of instance (finer-grained switch). */
-function aggregateOnlyStudies(): string[] {
-  return (setting("AGGREGATE_ONLY_STUDIES") || "").split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
-}
-
 /**
  * The connection that holds `study`. A study that is not routed is refused rather than looked
  * for on PRIMARY: restricted studies are left out of the routing map precisely so that no
@@ -363,7 +359,7 @@ export async function patientLevelConn(study: string, what = "this request lists
 
 export async function instanceForStudy(study: string): Promise<Instance> {
   const conn = await routeStudy(study);
-  const agg = aggregateOnlyIds().includes(conn.id) || aggregateOnlyStudies().includes(study);
+  const agg = aggregateOnlyInstances().includes(conn.id) || isAggregateOnly(study, conn.db) || aggregateOnlyStudies().includes(study);
   return {
     id: conn.id,
     mode: agg ? "aggregate-only" : "patient-level",
@@ -1704,8 +1700,9 @@ abstract class BaseResolver implements AggregateCapable {
     for (const x of r.data) {
       const g = byGene.get(x.gene as string);
       if (!g) continue; // defensive: a row for a gene we didn't ask about
-      const profiled = Number(x.profiled), altered = Number(x.altered), driver = Number(x.driver);
-      if (x.vtype === "any") { g.profiled = profiled; g.altered = altered; g.driver = driver; }
+      const known = (n: unknown) => n === null ? null : Number(n);
+      const profiled = known(x.profiled), altered = known(x.altered);
+      if (x.vtype === "any") { g.profiled = Number(x.profiled); g.altered = Number(x.altered); g.driver = Number(x.driver); }
       else if (x.vtype === "mutation") g.byType.mutation = { profiled, altered };
       else if (x.vtype === "cna") g.byType.cna = { profiled, altered };
       else if (x.vtype === "structural_variant") g.byType.structuralVariant = { profiled, altered };
@@ -2575,6 +2572,32 @@ export class AggregateResolver extends BaseResolver {
   cohortSql(def: CohortDef | null | undefined): CohortSql {
     if (carriesPatientIds(def)) throw new Error(NO_IDS_MSG + " (" + this.instance.label + ")");
     return super.cohortSql(def);
+  }
+  /** every result leaves with its small counts withheld (lib/aggregate-only.ts); a query with no rule for them is not run */
+  protected async logged<R>(label: string, sql: string, conn: ChConn): Promise<ChResult<R>> {
+    assertWithheld(label, this.study);
+    assertStatementAllowed(sql, this.study);
+    const r = await super.logged<R>(label, sql, conn);
+    return { ...r, data: withholdRows(label, r.data as ChRow[], this.study) as R[] };
+  }
+  /** a study's metadata: what it holds, of no cohort, so there is no count of patients to withhold */
+  async viewMeta(label: string, build: (study: string, db: string) => AggregateSql): Promise<ChRow[]> {
+    return (await super.logged<ChRow>(label, build(this.study, this.instance.conn.db), this.instance.conn)).data;
+  }
+  async plot(def: CohortDef | null | undefined, spec: PlotRequest): Promise<PlotData> {
+    const d = await super.plot(def, spec);
+    const thin = d.shape === "scatter" && d.bins && d.bins.reduce((n, b) => n + b.n, 0) < d.n;
+    return thin ? { ...d, note: [d.note, "cells with fewer than " + minCount() + " cases are left blank: " + this.study + " is aggregate-only (the statistics count every case)"].filter(Boolean).join("; ") } : d;
+  }
+  async variantCounts(def: CohortDef | null | undefined, genes: string[], least = 1): Promise<VariantReport> {
+    return super.variantCounts(def, genes, Math.max(least, minCount()));
+  }
+  /** a value-by-value distribution is mostly counts of one, so it is said to be unavailable, never sent */
+  async attributeStats(def: CohortDef | null | undefined, attributes: string[], opts?: { histograms?: boolean; topValues?: number }): Promise<AttrStats[]> {
+    const stats = await super.attributeStats(def, attributes, { ...opts, histograms: false });
+    return stats.map((s) => s.kind === "num" && opts?.histograms ? { ...s, histogramTruncated: true }
+      // pooled values are no value of the attribute, so none can become a group of its own
+      : s.kind === "cat" && opts?.topValues != null && s.values ? { ...s, values: s.values.filter((v) => !isPooledLabel(v.v)) } : s);
   }
 }
 

@@ -293,6 +293,8 @@ export function ExploreBar({ ctx }: { ctx: ExploreCtx }) {
             })()}
           </div>
           {exMsg && <p className="note flush mt-1.5">{exMsg}</p>}
+          {explore?.withheld != null && <p className="note flush mt-1.5" data-withheld>
+            {exStudies.length === 1 ? "This study answers" : "A selected study answers"} with aggregates only: a group of fewer than {explore.withheld} is not shown, and a selection that small is refused.</p>}
           {!!explore?.unknownAttributes?.length && <p className="error flush mt-1.5" data-unknown-attrs>
             {explore.unknownAttributes.map((a) => "The clinical attribute " + a + " is not available for " + (exStudies.length === 1 ? "this study" : "these studies")).join(". ")}
             {" — a filter on it selects nobody; remove its pill."}</p>}
