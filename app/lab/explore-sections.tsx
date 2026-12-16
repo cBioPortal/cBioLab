@@ -3,6 +3,7 @@
 // cards. The page owns Explore's state (app/lab/use-explore.ts and the draft) and hands every
 // section the same ExploreCtx — what it reads and the edits it can make.
 import { Children, cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from "react";
+import type { StudyAccess } from "../../lib/view-coverage.ts";
 import type { Clause, Leaf, PartitionArm } from "../../lib/types";
 import CustomBinsDialog from "./custom-bins-dialog";
 import { logScaleOffered, looksLogarithmic, oneValueBars, binMethodName } from "../../lib/study-view-bins.ts";
@@ -87,7 +88,7 @@ export type ExploreCtx = ExploreState & {
   /** where the page keeps which of its menus are open */
   menuStore: Map<string, boolean>;
   showClauseData: (cohort?: string) => OnCustomData;
-  studies: { id: string; name: string; cancerType?: string; patients: number; samples: number; timelinePatients: number; caps?: Record<string, boolean>; oncokb?: boolean; instance?: string; instanceLabel?: string; }[];
+  studies: { id: string; name: string; cancerType?: string; patients: number; samples: number; timelinePatients: number; caps?: Record<string, boolean>; oncokb?: boolean; instance?: string; instanceLabel?: string; access?: StudyAccess; }[];
 };
 
 /** a search box in a toolbar row */

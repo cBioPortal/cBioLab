@@ -196,7 +196,7 @@ peer's patients also enter the coordinator's result cache (same trust boundary a
 ## Aggregate-only studies
 
 `AGGREGATE_ONLY_STUDIES` and `AGGREGATE_ONLY_INSTANCES` hold a study of this deployment's own
-databases to aggregates, with no federation involved. A count can name a patient as an id does, so
+databases to aggregates, with no federation involved, for every reader but those granted it (below). A count can name a patient as an id does, so
 three rules apply beyond the missing methods above (`lib/aggregate-only.ts`), each where nothing can
 go round it:
 
@@ -235,7 +235,32 @@ What this does not stop:
   numeric attribute's minimum, maximum and quantiles are some patient's values. They carry no id.
 - **Samples, not patients.** Enrichment, hotspots' frequencies and Explore's gene tables count samples,
   as cBioPortal does: ten samples may be fewer than ten patients.
-- **Who is asking.** The settings are the deployment's: every reader gets the same answer.
+
+### Who may read one at patient level
+
+An administrator grants an aggregate-only study to a **user group** at `/admin`
+(`lib/study-access-store.ts`, `db/migrations/0014_study_access.sql`). Its signed-in members then read
+that study as an ordinary one; nobody else's answers change. A group's own admins decide who is in it
+(`lib/groups.ts`), so a grant trusts them with the study.
+
+- **One decision point.** `withReaderAccess` sets the reader's studies for one request
+  (`lib/study-access.ts`), and `isAggregateOnly` and `instanceForStudy` read them. Only the study the
+  request names is opened.
+- **Closed unless asked for.** A route that does not call `withReaderAccess` answers as it does to
+  anyone, and so does everything when the grants cannot be read. The MCP server, the federation API and
+  campaigns do not call it. Nor does what keeps or sends a list of patients where others may read it:
+  cohort locks, saved features, stored id sets, matching an upload, Cell Explorer links, and groups saved
+  to cBioPortal. `test/study-access.test.ts` lists the routes that do; adding one is a decision.
+- **Never cached.** `throughCache` answers directly under a grant, so a patient-level answer is neither
+  stored for others nor replaced by the aggregates they were given.
+- **Read on every request.** Withdrawing a grant, leaving the group or disabling the user applies to the
+  next request. Grants and withdrawals are logged (`study_access_log`).
+- **Not a page's assistant.** What an assistant reads may go to a model elsewhere, so the page's tools
+  refuse while a granted study is in play (`lib/agent-access.ts`). A browser assistant that reads the
+  screen itself is outside this app's control.
+
+What a member takes away is theirs to keep safe: a download, or a link whose document names patients.
+The link opens as aggregates for anyone else, but ids written in it can be read.
 
 ## Federation: where it stands
 

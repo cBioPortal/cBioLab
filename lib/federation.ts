@@ -87,6 +87,7 @@ import type { StudyAccess } from "./view-coverage.ts";
 import type { OncoprintPeer } from "./oncoprint.ts";
 import { PATIENT_ID, patientEventsSql, patientSamplesSql, toEvents, toSamples } from "./patient-timeline.ts";
 import { clinicalTable, clinicalMetaTable, ATTR_NAME_RE } from "./custom-data.ts";
+import { isGranted } from "./study-access.ts";
 import { aggregateOnlyInstances, aggregateOnlyStudies, assertStatementAllowed, assertWithheld, isAggregateOnly, isPooledLabel, minCount, WithheldError, withholdRows } from "./aggregate-only.ts";
 import { withholdLollipop } from "./lollipop-withhold.ts";
 import { PATIENT_KINDS, type PatientKind } from "./disclosure.ts";
@@ -113,6 +114,8 @@ export interface Instance {
   label: string;
   /** the ClickHouse connection (and database) that answers for this instance */
   conn: ChConn;
+  /** patient-level to this request's reader alone, by a group's grant (lib/study-access.ts) */
+  granted?: true;
 }
 
 /** profiled/altered for one alteration type alone */
@@ -360,11 +363,13 @@ export async function patientLevelConn(study: string, what = "this request lists
 
 export async function instanceForStudy(study: string): Promise<Instance> {
   const conn = await routeStudy(study);
-  const agg = aggregateOnlyInstances().includes(conn.id) || isAggregateOnly(study, conn.db) || aggregateOnlyStudies().includes(study);
+  const held = aggregateOnlyInstances().includes(conn.id) || aggregateOnlyStudies().includes(study) || isAggregateOnly(study, conn.db);
+  const agg = held && !isGranted(study);
   return {
     id: conn.id,
     mode: agg ? "aggregate-only" : "patient-level",
-    label: conn.label + (agg ? " (aggregate-only)" : ""),
+    ...(held && !agg ? { granted: true as const } : {}),
+    label: conn.label + (agg ? " (aggregate-only)" : held ? " (patient-level by your group's access)" : ""),
     conn
   };
 }
