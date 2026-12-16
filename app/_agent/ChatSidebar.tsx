@@ -17,7 +17,7 @@
 // deployment, whether or not the deployment has a model of its own.
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from "ai";
-import { ArrowLeftIcon, ArrowUpIcon, CheckIcon, HistoryIcon, KeyRoundIcon, MessageSquareIcon, PencilIcon, RotateCcwIcon, SquareIcon, SquarePenIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowLeftIcon, ArrowUpIcon, CheckIcon, HistoryIcon, KeyRoundIcon, MessageSquareIcon, PencilIcon, RotateCcwIcon, SquareIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Input } from "@/app/_ui/input";
@@ -28,8 +28,9 @@ import { Message, MessageContent, MessageResponse } from "@/app/_ui/ai/message";
 import { Reasoning } from "@/app/_ui/ai/reasoning";
 import { ASK_EVENT, KEY, chatInfo, savedKey, saveKey, type AskDetail, type ChatInfo } from "./ask.ts";
 import {
-  MAX_CONVERSATIONS, MAX_MESSAGES, loadHistory, removed, renamed, saveHistory, textOnly, toMessages, withConversation, type Conversation as SavedChat
-} from "../../lib/chat-history.ts";
+  HISTORY_KEY, MAX_CONVERSATIONS, MAX_MESSAGES, loadHistory, renamed, saveHistory, setArchived, textOnly, toMessages, unchanged, withConversation,
+  type Conversation as SavedChat
+} from "@/lib/chat-history";
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput, type ToolPart } from "@/app/_ui/ai/tool";
 
 const STORE = "cohortlab.chat";
@@ -125,8 +126,11 @@ function ChatPanel({ info }: { info: ChatInfo }) {
   // the conversation on screen, and the history of those left behind (lib/chat-history.ts)
   const [convId, setConvId] = useState<string>(() => stored<string | null>(CONV, null) ?? newId());
   const [history, setHistory] = useState<SavedChat[]>(() => loadHistory(local()));
-  const [historyNote, setHistoryNote] = useState<{ dropped: number; failed: boolean }>({ dropped: 0, failed: false });
+  const [historyNote, setHistoryNote] = useState<{ archived: number; failed: boolean }>({ archived: 0, failed: false });
   const [showHistory, setShowHistory] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // the history as this tab last wrote or read it: what `commit` changes, whatever render a click came from
+  const historyRef = useRef(history);
   const initial = useMemo(() => stored<UIMessage[]>(STORE, []), []);
 
   const transport = useMemo(() => new DefaultChatTransport({
@@ -183,24 +187,51 @@ function ChatPanel({ info }: { info: ChatInfo }) {
   const submit = () => {
     const text = input.trim();
     if (!text || busy || mustSignIn || waitingForKey) return;
+    setShowHistory(false);   // the reply is on the conversation, not on the list
     void sendMessage({ text });
     setInput("");
   };
-  /** write `msgs` as conversation `id` into the history, as text only */
+  /**
+   * Change the history. A change starts from the ref, not from the history of the render a click
+   * came from (a handler that ran `keep` then `archive` in one click must see the first), and the ref
+   * follows the other tabs through the storage event below. `change` returns null when there is
+   * nothing to write. Where the browser will not store it, the copy in memory is the history for this
+   * tab, and the sidebar says it cannot be saved.
+   */
+  const commit = (change: (h: SavedChat[]) => { history: SavedChat[]; archived?: number } | null) => {
+    const next = change(historyRef.current);
+    if (!next) return;
+    const ok = saveHistory(local(), next.history);
+    historyRef.current = next.history;
+    setHistory(next.history);
+    setHistoryNote((n) => ({ archived: n.archived + (next.archived ?? 0), failed: !ok }));
+  };
+  // another tab's change to the history shows here at once, and is what this tab's next change starts from
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.key !== HISTORY_KEY && e.key !== null) return;
+      const h = loadHistory(local());
+      historyRef.current = h;
+      setHistory(h);
+    };
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
+  /** write `msgs` as conversation `id` into the history, as text only; a conversation only read is left as it was */
   const keep = (id: string, msgs: UIMessage[]) => {
     const text = textOnly(msgs as never);
-    const before = history.find((c) => c.id === id);
-    if (before && JSON.stringify(before.messages) === JSON.stringify(text)) return;   // opened and read, not changed
-    const next = withConversation(history, id, text, new Date().toISOString());
-    const ok = saveHistory(local(), next.history);
-    setHistory(next.history);
-    setHistoryNote((n) => ({ dropped: n.dropped + next.dropped, failed: !ok }));
+    commit((h) => {
+      const before = h.find((c) => c.id === id);
+      return before && unchanged(before.messages, text) ? null : withConversation(h, id, text, new Date().toISOString());
+    });
   };
   // a turn that has finished is kept; one cut short is kept by the move away from it
   useEffect(() => { store(CONV, convId); }, [convId]);
-  useEffect(() => { if (!busy && messages.length) keep(convId, messages); }, [messages, busy]);   // eslint-disable-line react-hooks/exhaustive-deps -- `keep` reads the current history
+  useEffect(() => { if (!busy && messages.length) keep(convId, messages); }, [messages, busy]);   // eslint-disable-line react-hooks/exhaustive-deps -- `keep` reads the history from its ref
+  useEffect(() => { if (!busy) setNotice(null); }, [busy]);
   const leave = () => { void stop(); if (messages.length) keep(convId, messages); clearError(); };
-  const newChat = () => { leave(); setMessages([]); store(STORE, null); setConvId(newId()); setShowHistory(false); };
+  const reset = () => { setMessages([]); store(STORE, null); setConvId(newId()); };
+  const newChat = () => { leave(); reset(); setShowHistory(false); };
   const openConversation = (c: SavedChat) => {
     if (c.id === convId) { setShowHistory(false); return; }
     leave();
@@ -210,6 +241,13 @@ function ChatPanel({ info }: { info: ChatInfo }) {
     setConvId(c.id);
     setShowHistory(false);
   };
+  /** put a conversation away, or bring it back; the one on screen is saved first and then cleared from the screen */
+  const archive = (id: string, on: boolean) => {
+    const onScreen = on && id === convId;
+    if (onScreen) leave();
+    commit((h) => ({ history: setArchived(h, id, on) }));
+    if (onScreen) reset();
+  };
   const reopened = (messages[0]?.metadata as Meta)?.earlier;
 
   // A page's question (app/_agent/ask.ts, the patient page's Summarize): handled as typed text is;
@@ -217,8 +255,12 @@ function ChatPanel({ info }: { info: ChatInfo }) {
   const ask = useRef<(d: AskDetail) => void>(() => {});
   ask.current = ({ text, newChat: fresh = true }) => {
     if (mustSignIn || waitingForKey || !text.trim()) return;
-    if (fresh) newChat();
     setOpen(true);
+    setShowHistory(false);
+    // typed text waits for an answer to finish, so a page's question does too
+    if (busy) { setNotice("An answer is still being written. Press Stop, or wait for it to finish, then ask again."); return; }
+    setNotice(null);
+    if (fresh) newChat();
     void sendMessage({ text });
   };
   useEffect(() => {
@@ -262,9 +304,8 @@ function ChatPanel({ info }: { info: ChatInfo }) {
       )}
 
       {showHistory && <HistoryList history={history} openId={convId} note={historyNote} onOpen={openConversation}
-        onRename={(id, t) => { const h = renamed(history, id, t); setHistory(h); setHistoryNote((n) => ({ ...n, failed: !saveHistory(local(), h) })); }}
-        onRemove={(id) => { const h = removed(history, id); setHistory(h); setHistoryNote((n) => ({ ...n, failed: !saveHistory(local(), h) })); if (id === convId) newChat(); }}
-        onClear={() => { setHistory([]); setHistoryNote({ dropped: 0, failed: !saveHistory(local(), []) }); }} />}
+        onRename={(id, t) => commit((h) => ({ history: renamed(h, id, t) }))}
+        onArchive={archive} />}
       <Conversation className={showHistory ? "hidden" : undefined}>
         <ConversationContent>
           {reopened && (
@@ -321,6 +362,7 @@ function ChatPanel({ info }: { info: ChatInfo }) {
       </Conversation>
 
       <form className="shrink-0 border-t p-2.5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {notice && <p className="mb-2 rounded-md bg-muted p-2 text-xs text-muted-foreground" role="status">{notice}</p>}
         {waitingForKey
           ? <p className="text-sm text-muted-foreground">Add your Anthropic API key above to use the assistant.</p>
           : mustSignIn
@@ -340,40 +382,47 @@ function ChatPanel({ info }: { info: ChatInfo }) {
   );
 }
 
-/** The conversations left behind: open one, rename it, delete it. Text only is said once, here. */
-function HistoryList({ history, openId, note, onOpen, onRename, onRemove, onClear }: {
-  history: SavedChat[]; openId: string; note: { dropped: number; failed: boolean };
-  onOpen: (c: SavedChat) => void; onRename: (id: string, title: string) => void; onRemove: (id: string) => void; onClear: () => void;
+/** The conversations left behind: open one, rename it, archive it (and restore it). Text only is said once, here. */
+function HistoryList({ history, openId, note, onOpen, onRename, onArchive }: {
+  history: SavedChat[]; openId: string; note: { archived: number; failed: boolean };
+  onOpen: (c: SavedChat) => void; onRename: (id: string, title: string) => void; onArchive: (id: string, on: boolean) => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
+  const active = history.filter((c) => !c.archived), archived = history.filter((c) => c.archived);
+  const row = (c: SavedChat) => (
+    <li key={c.id} className={"flex items-center gap-1 rounded-md border p-1.5" + (c.id === openId ? " border-primary" : "")}>
+      {editing === c.id
+        ? <TitleField initial={c.title} onDone={(t) => { if (t !== null) onRename(c.id, t); setEditing(null); }} />
+        : (
+          <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => onOpen(c)} aria-label={"Open: " + c.title}>
+            <span className="block truncate font-medium">{c.title}</span>
+            <span className="block text-xs text-muted-foreground">
+              {new Date(c.updatedAt).toLocaleString()} · {c.messages.length} messages{c.trimmed ? " (earliest dropped)" : ""}{c.id === openId ? " · open now" : ""}
+            </span>
+          </button>
+        )}
+      {editing !== c.id && <Button variant="ghost" size="icon-xs" onClick={() => setEditing(c.id)} data-tip="Rename" aria-label={"Rename: " + c.title}><PencilIcon /></Button>}
+      {c.archived
+        ? <Button variant="ghost" size="icon-xs" onClick={() => onArchive(c.id, false)} data-tip="Restore to the list" aria-label={"Restore: " + c.title}><ArchiveRestoreIcon /></Button>
+        : <Button variant="ghost" size="icon-xs" onClick={() => onArchive(c.id, true)} data-tip="Archive: put it away, keeping it" aria-label={"Archive: " + c.title}><ArchiveIcon /></Button>}
+    </li>
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto p-2.5 text-sm" aria-label="Earlier conversations">
       <p className="mb-2 text-xs text-muted-foreground">
         Kept in this browser, as text only: your questions and the assistant&apos;s replies, not what the tools returned. The replies can still state facts about a patient.
-        The latest {MAX_CONVERSATIONS} conversations are kept, up to {MAX_MESSAGES} messages each.
+        The latest {MAX_CONVERSATIONS} conversations are listed, up to {MAX_MESSAGES} messages each; older ones are archived. Nothing is deleted here: an archived conversation stays in this browser, and can be restored.
       </p>
       {note.failed && <p className="mb-2 rounded-md bg-destructive-soft p-2 text-xs text-destructive" role="alert">The history cannot be saved here (the browser&apos;s storage is full or blocked). The conversation on screen still works.</p>}
-      {note.dropped > 0 && <p className="mb-2 rounded-md bg-muted p-2 text-xs text-muted-foreground" role="note">{note.dropped} older {note.dropped === 1 ? "conversation was" : "conversations were"} dropped to stay within the limit.</p>}
-      {history.length === 0 && <p className="py-6 text-muted-foreground">No earlier conversations yet. A conversation is kept here when you start a new one.</p>}
-      <ul className="space-y-1">
-        {history.map((c) => (
-          <li key={c.id} className={"flex items-center gap-1 rounded-md border p-1.5" + (c.id === openId ? " border-primary" : "")}>
-            {editing === c.id
-              ? <TitleField initial={c.title} onDone={(t) => { if (t !== null) onRename(c.id, t); setEditing(null); }} />
-              : (
-                <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => onOpen(c)} aria-label={"Open: " + c.title}>
-                  <span className="block truncate font-medium">{c.title}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {new Date(c.updatedAt).toLocaleString()} · {c.messages.length} messages{c.trimmed ? " (earliest dropped)" : ""}{c.id === openId ? " · open now" : ""}
-                  </span>
-                </button>
-              )}
-            {editing !== c.id && <Button variant="ghost" size="icon-xs" onClick={() => setEditing(c.id)} data-tip="Rename" aria-label={"Rename: " + c.title}><PencilIcon /></Button>}
-            <Button variant="ghost" size="icon-xs" onClick={() => onRemove(c.id)} data-tip="Delete" aria-label={"Delete: " + c.title}><Trash2Icon /></Button>
-          </li>
-        ))}
-      </ul>
-      {history.length > 0 && <Button variant="outline" size="sm" className="mt-3 self-start" onClick={onClear}>Clear history</Button>}
+      {note.archived > 0 && <p className="mb-2 rounded-md bg-muted p-2 text-xs text-muted-foreground" role="note">{note.archived} older {note.archived === 1 ? "conversation was" : "conversations were"} archived to keep the list to {MAX_CONVERSATIONS}.</p>}
+      {active.length === 0 && <p className="py-6 text-muted-foreground">{archived.length ? "Nothing in the list; the archive has " + archived.length + "." : "No earlier conversations yet. A conversation is kept here when you start a new one."}</p>}
+      <ul className="space-y-1">{active.map(row)}</ul>
+      {archived.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Archived ({archived.length})</summary>
+          <ul className="mt-1.5 space-y-1">{archived.map(row)}</ul>
+        </details>
+      )}
     </div>
   );
 }

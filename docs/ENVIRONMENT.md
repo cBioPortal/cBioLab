@@ -155,11 +155,15 @@ API only (never Bedrock, a base URL or another provider), with `CHAT_MODEL` if t
 `CHAT_PROVIDER=anthropic`, else Sonnet 5.5.
 
 The sidebar keeps a history of conversations in the browser's `localStorage` (key
-`cohortlab.chat.history`; `lib/chat-history.ts`), opened from the clock button in its header. It keeps
+`cohortlab.chat.history`; `lib/chat-history.ts`), opened from the clock button in its header. It lists
 the latest 30 conversations, up to 100 messages each, as **text only**: the reader's questions and the
 assistant's replies, never what the tools returned. The live conversation stays in `sessionStorage`
-with its tool results, which the resume-after-reload path needs. The history menu says when the
-oldest conversation was dropped, and when the browser's storage is full or blocked.
+with its tool results, which the resume-after-reload path needs. **Nothing is deleted by the app**: a
+reader archives a conversation (one by one; there is no clear-all) and can restore it, and past 30 the
+oldest are archived, not dropped. Conversations stay until the browser's site data is cleared. The menu
+says when some were archived to keep the list to 30, and when the browser's storage is full or blocked.
+Two tabs of a browser share the history: a tab shows the other's changes as they are made, and its
+own next change starts from them.
 
 Where the assistant is on, the patient page also shows a **Summarize** button that puts a fixed prompt
 (`lib/summarize-prompt.ts`) to it in a new conversation; it has no setting of its own, so turning the

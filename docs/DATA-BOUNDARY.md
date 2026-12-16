@@ -268,7 +268,9 @@ suite fail. A test that cannot fail is decoration.
   only where the sidebar is on and the reader may use it, adds no setting of its own, and
   says in its tooltip that the patient's data goes to the provider. The sidebar's history keeps
   conversations in the reader's browser (`localStorage`) as text only, so no tool results are stored
-  at rest, but the assistant's own replies can still state patient facts, and the history menu says so. A deployment that
+  at rest, but the assistant's own replies can still state patient facts, and the history menu says so.
+  The app never deletes a saved conversation (a reader archives one, and it stays), so on a shared
+  machine they remain until the browser's site data is cleared. A deployment that
   must not send patient-level data to a model provider leaves the chat off.
 - **No small-cell suppression.** Facet and compare counts are exact, so a value
   with n=1 is disclosive under a strict privacy regime. Real federated platforms
