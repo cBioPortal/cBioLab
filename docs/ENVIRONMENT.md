@@ -135,6 +135,12 @@ see the security notes below.
 | `LINK_URL_MAX` | `8000` | the query-string length (characters) past which a page stops writing its long URL parameters into its address, holds them in the tab's history and says so, offering Copy link ([LINKS.md](LINKS.md)); below 64 it is ignored |
 | `PUBLIC_ENV` | `EXAMPLES_URL,RESULTS_MAX_STUDIES,CROSS_STUDY_EXPRESSION,QUERY_PRODUCT_LIMIT,CBIOLAB_LOCAL,LINK_URL_MAX` | the variables written into the page for the browser, comma-separated. Read per request, so one image serves every deployment; a name that looks like a secret (`PASSWORD`, `SECRET`, `KEY`, `TOKEN`, `CREDENTIAL`) is refused |
 
+**Public environment variables** (`lib/public-env.ts`) — the ONE way a setting reaches the
+browser at run time: `PUBLIC_ENV` names them (default `EXAMPLES_URL`), `app/_env/public-env.tsx`
+writes them into the page per request (`connection()`, inside the lab layout's Suspense), and a
+client reads them with `usePublicEnv()`. Not `NEXT_PUBLIC_*`, which a build bakes in for good;
+not a fetch. A secret-shaped name is refused (`test/public-env.test.ts`).
+
 ## The assistant (chat sidebar)
 
 | var | default | meaning |
