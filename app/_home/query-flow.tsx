@@ -54,7 +54,8 @@ function portalProblem(ids: string[], held: Record<string, PortalHold | undefine
 }
 
 export function QueryFlow({ initial, onStudies, explore = true, portal = false, atForm = false, aboveList, className }: {
-  initial: ResultsTarget;
+  /** where it starts; `caseIds`: a user-defined case list the form starts with (the Study View's hand-over) */
+  initial: ResultsTarget & { caseIds?: string };
   /** a notice above the study list (the portal's aboveStudyListBlurb: its AACR GENIE pointer) */
   aboveList?: React.ReactNode;
   /** open at the query form, the studies folded (the Results page's "Modify query") */
@@ -118,7 +119,7 @@ export function QueryFlow({ initial, onStudies, explore = true, portal = false, 
     }} />;
   };
   // the page's own profiles and case set, while it is the same studies being queried
-  const target = { studies: chosen, filters, query: genes, options: sameStudies(chosen, initial.studies) ? initial.options : undefined };
+  const target = { studies: chosen, filters, query: genes, options: sameStudies(chosen, initial.studies) ? initial.options : undefined, caseIds: initial.caseIds };
 
   if (querying && chosen.length) return (
     <section data-tw className={cn("query-box rounded-lg border bg-card px-4.5 py-4", className)} aria-label="query the selected studies">

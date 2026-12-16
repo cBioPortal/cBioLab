@@ -520,6 +520,63 @@ async function main() {
       JSON.stringify({ refused, ids }));
   } catch (e) { ok(patientsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
+  // the Study View's hand-over (the legacy StudyViewUtils submitToPage, QueryStore.initialize and
+  // setParamsFromLocalStorage): localStorage.legacyStudySubmission read once and removed, its studies
+  // added to the address's, its samples the query form's user-defined case list by sample; an
+  // unreadable one said in an alert and removed all the same; with none, nothing said or chosen
+  const handoverName = "the Study View's hand-over: its studies selected and its samples as a user-defined case list, read once; an unreadable one said";
+  try {
+    const UNREAD = "The query handed over by the Study View could not be read";
+    /** set the key (or remove it, for null) on the app's origin, then load `path` afresh and wait for the study list */
+    const handOver = async (raw, path) => {
+      await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      await page.evaluate((v) => (v === null ? localStorage.removeItem("legacyStudySubmission") : localStorage.setItem("legacyStudySubmission", v)), raw);
+      await page.goto(BASE + path, { waitUntil: "domcontentloaded" });
+      await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+    };
+    const stored = () => page.evaluate(() => localStorage.getItem("legacyStudySubmission"));
+    const unreadable = () => page.evaluate((w) => [...document.querySelectorAll("[role=alert]")].map((a) => a.textContent.trim()).filter((t) => t.startsWith(w)), UNREAD);
+    /** Query By Gene, then the case set control's words once it shows a count or the user-defined list */
+    const caseSet = async () => {
+      await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
+      for (let i = 0; i < 10 && !(await dlg.count()); i++) { await page.locator("button.querybygene").click(); await page.waitForTimeout(1000); }
+      await dlg.locator("[data-test=caseSetSelector]").filter({ hasText: /\(\d+\)|User-defined Case List/ }).waitFor({ timeout: 60000 });
+      return (await dlg.locator("[data-test=caseSetSelector]").innerText()).replace(/\s+/g, " ").trim();
+    };
+    // H1: a filtered Study View's hand-over, its samples by "study:sample" joined with +
+    const ids = [STUDY + ":TCGA-A1-A0SB-01", STUDY + ":TCGA-A1-A0SD-01"];
+    await handOver(JSON.stringify({ cancer_study_list: STUDY, case_set_id: "-1", case_ids: ids.join("+") }), "/");
+    // read after the first render: give the page its moment to remove the key and write the address, then look
+    await page.waitForFunction((s) => localStorage.getItem("legacyStudySubmission") === null && new URLSearchParams(location.search).get("studies") === s, STUDY, { timeout: 30000 }).catch(() => {});
+    const one = {
+      key: await stored(),
+      address: new URL(page.url()).searchParams.get("studies"),
+      count: (await page.locator("section[aria-label='choose studies'] .sticky").first().innerText()).replace(/\s+/g, " ").trim(),
+      ticked: [...new Set(await page.locator("label.study-row.sel:not(.study-group)").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-tip"))))],
+      alerts: await unreadable(),
+    };
+    one.caseSet = await caseSet();
+    one.byPatient = await dlg.getByRole("radio", { name: "By patient ID" }).isChecked({ timeout: 5000 }).catch(() => null);
+    one.box = await dlg.getByLabel("Enter case IDs").inputValue({ timeout: 5000 }).catch(() => null);
+    // H2: a hand-over that is not JSON
+    await handOver("{", "/");
+    await page.waitForFunction((w) => [...document.querySelectorAll("[role=alert]")].some((a) => a.textContent.trim().startsWith(w)), UNREAD, { timeout: 30000 }).catch(() => {});
+    const two = { alerts: await unreadable(), key: await stored() };
+    // H3: none handed over, the study from the address alone
+    await handOver(null, "/?studies=" + STUDY);
+    await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
+    const three = { alerts: await unreadable(), key: await stored() };
+    three.caseSet = await caseSet();
+    ok(handoverName, one.key === null && one.address === STUDY && /^1 study selected\b/.test(one.count) && one.ticked.length === 1 &&
+      (one.ticked[0] || "").endsWith("(" + STUDY + ")") && one.alerts.length === 0 && /User-defined Case List/.test(one.caseSet) &&
+      one.byPatient === false && one.box === ids.join("\n") &&
+      two.alerts.length > 0 && two.key === null &&
+      three.alerts.length === 0 && three.key === null && !/User-defined Case List/.test(three.caseSet),
+      JSON.stringify({ one, two, three }));
+  } catch (e) { ok(handoverName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+  // no later check sees a hand-over
+  await page.evaluate(() => localStorage.removeItem("legacyStudySubmission")).catch(() => {});
+
   // a case list too long for a link: posted to /results, as the portal takes such a query. The server's
   // matching of the ids is answered here, so the list needs no 400 real samples.
   const postName = "a query too long for a link is posted to cBioPortal's /results";

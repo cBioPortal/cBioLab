@@ -72,12 +72,14 @@ function Section({ n, label, loading, aside, children }: { n: number; label: str
   );
 }
 
-export function QueryOptionsPanel({ studies, filtered, initial, exploreHref, onChange }: {
+export function QueryOptionsPanel({ studies, filtered, initial, initialIds, exploreHref, onChange }: {
   studies: string[];
   /** the studies are narrowed by Explore's filters: the case set starts at all of them */
   filtered: boolean;
   /** what a Results page asked for, when modifying it */
   initial: QueryOptions | null;
+  /** a user-defined case list by sample to start with, one "study:sample" per line (the Study View's hand-over) */
+  initialIds?: string;
   /** the selection's Explore, the portal's "enhanced Study View" link */
   exploreHref: string;
   onChange: (s: QueryOptionsStatus) => void;
@@ -92,9 +94,9 @@ export function QueryOptionsPanel({ studies, filtered, initial, exploreHref, onC
   const [z, setZ] = useState(initial?.z || DEFAULT_Z);
   const [rppaZ, setRppaZ] = useState(initial?.rppaZ || DEFAULT_Z);
   // the case set the reader picked; until then it follows the profiles (the portal's defaultSelectedSampleListId)
-  const [picked, setPicked] = useState<string | null>(initial?.caseSet || null);
+  const [picked, setPicked] = useState<string | null>(initial?.caseSet || (initialIds ? CUSTOM_CASE_SET : null));
   const [level, setLevel] = useState<"sample" | "patient">(initial?.cases?.level || "sample");
-  const [idsText, setIdsText] = useState("");
+  const [idsText, setIdsText] = useState(initialIds || "");
   const [idsLoading, setIdsLoading] = useState(!!initial?.cases);
   useEffect(() => { if (data && profiles === null) setProfiles(defaultProfiles(data.profiles, studies.length)); }, [data, profiles, studies.length]);
   // modifying a page with a user-defined list: its ids, read back from the stored set

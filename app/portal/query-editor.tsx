@@ -128,8 +128,9 @@ export function QueryGenesForm({ target, options = true, portal, onDraft }: Quer
 }
 
 interface QueryGenesProps {
-  /** what to query; `query` is the text the form starts from (the Results page's own, when modifying); `title` replaces "Query …" */
-  target: (Omit<ResultsTarget, "query"> & { query?: string; title?: string }) | null;
+  /** what to query; `query` is the text the form starts from (the Results page's own, when modifying); `title` replaces "Query …";
+   *  `caseIds` a user-defined case list the form starts with (the Study View's hand-over, lib/legacy-submission.ts) */
+  target: (Omit<ResultsTarget, "query"> & { query?: string; title?: string; caseIds?: string }) | null;
   /** offer the profile and case-set choice */
   options?: boolean;
   /** submit to cBioPortal's Results page (lib/results-settings.ts queryPages): whether it holds each study, by id */
@@ -188,7 +189,7 @@ function useQueryGenes({ target, options = true, portal }: QueryGenesProps, chos
     max: portal ? Infinity : RESULTS_MAX_GENES, applyLabel: "Submit Query",
     description: [narrowed, away].filter(Boolean).join(" "),
     above: options && target ? <QueryOptionsPanel studies={target.studies} filtered={target.filters.length > 0} initial={target.options || null}
-      exploreHref={exploreHref} onChange={onOptions} /> : undefined,
+      initialIds={target.caseIds} exploreHref={exploreHref} onChange={onOptions} /> : undefined,
     blockers: options ? chosen?.problems || [] : [], waiting: options && (!chosen || chosen.pending), portalReads: !!portal,
     refuse: options && chosen?.options && target ? (entries: string[]) => resolveQuery(chosen.options!, entries, target.studies.length, new Set(chosen.held), chosen.expression).error || null : undefined,
     onApply: (text: string, c: QueryCheck) => submit(text, c.entries.map((e) => e.text), c.genes.length),
