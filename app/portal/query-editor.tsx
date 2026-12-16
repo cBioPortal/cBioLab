@@ -8,8 +8,7 @@ import { GeneQueryDialog, GeneQueryInPage } from "../_genes/GeneQueryDialog.tsx"
 import type { QueryCheck } from "../../lib/gene-query.ts";
 import type { Clause } from "../../lib/types";
 import { encodeParam, decodeParam } from "./page-doc.ts";
-import { readOptions, writeOptions, resolveQuery, queryLimitProblem, legacyQueryParams, legacyCaseIds, unmatchedCaseIdsError, CUSTOM_CASE_SET, type QueryOptions } from "../../lib/query-options.ts";
-import { legacyResultsSubmit, type PortalHold } from "../../lib/legacy-link.ts";
+import { readOptions, writeOptions, resolveQuery, queryLimitProblem, unmatchedCaseIdsError, CUSTOM_CASE_SET, type QueryOptions } from "../../lib/query-options.ts";
 import { QueryOptionsPanel, type QueryOptionsStatus } from "./query-options.tsx";
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { queryProductLimit } from "../../lib/results-settings.ts";
@@ -66,47 +65,20 @@ async function saveCaseIds(studies: string[], ids: string[], level: "sample" | "
   return { set: j.set.id, n: j.set.count };
 }
 
-/** the ids typed into "User-defined Case List" as the samples they name, "study:sample", for cBioPortal's link (lib/query-options.ts legacyCaseIds); the portal's error for those that match no case */
-async function caseIdSamples(studies: string[], ids: string[], level: "sample" | "patient"): Promise<{ caseIds: string[] } | string> {
-  const r = await fetch("/api/custom-data/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ studies, level, ids }) });
-  const j = await r.json().catch(() => ({ error: "the case list could not be checked (" + r.status + ")" }));
-  if (j.error) return "Error in custom case set: " + j.error;
-  const c = legacyCaseIds(ids, j, studies, level);
-  return "error" in c ? c.error : c;
-}
-
-/** a form posted to cBioPortal's /results, as the portal takes a query too long for a link (lib/legacy-link.ts legacyResultsSubmit) */
-function post(action: string, fields: [string, string][]) {
-  const form = document.createElement("form");
-  form.method = "POST";
-  form.action = action;
-  form.hidden = true;
-  for (const [name, value] of fields) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  }
-  document.body.append(form);
-  form.submit();
-}
-
 /**
  * "Query genes": the gene query dialog for a set of studies (and the filters that narrow them, when
  * there are any), with the query page's profile and case-set choice above the genes, whose "Submit
- * query" opens their Results page — cBioLab's, or, given `portal`, today's cBioPortal's, without
- * this Results page's 12-gene limit or the editor's 30 entries (the genes × samples limit remains). The homepage, its rows' icons, the Results page's "Modify
- * query" and Explore all ask for genes with it; the Results page's "Edit genes" asks for genes alone
+ * query" opens their Results page. The homepage, its rows' icons, the Results page's "Modify query"
+ * and Explore all ask for genes with it; the Results page's "Edit genes" asks for genes alone
  * (`options: false`), keeping the page's choice.
  */
-export function QueryGenesDialog({ target, names, onClose, options = true, portal }: QueryGenesProps & {
+export function QueryGenesDialog({ target, names, onClose, options = true }: QueryGenesProps & {
   /** study names by id, for the title */
   names: Map<string, string>;
   onClose: () => void;
 }) {
   const [chosen, setChosen] = useState<QueryOptionsStatus | null>(null);
-  const form = useQueryGenes({ target, options, portal }, chosen, setChosen);
+  const form = useQueryGenes({ target, options }, chosen, setChosen);
   const n = target?.studies.length || 0;
   const what = n === 1 ? names.get(target!.studies[0]) || target!.studies[0] : n + " studies";
   return (
@@ -118,13 +90,13 @@ export function QueryGenesDialog({ target, names, onClose, options = true, porta
  * The same query in the page (the homepage after "Query By Gene", as cBioPortal's query page): the
  * profiles, the case set and the genes under the selected studies, and a large Submit Query.
  */
-export function QueryGenesForm({ target, options = true, portal, onDraft }: QueryGenesProps & {
+export function QueryGenesForm({ target, options = true, onDraft }: QueryGenesProps & {
   target: NonNullable<QueryGenesProps["target"]>;
   /** the genes as typed, so the page can start the form from them again */
   onDraft?: (text: string) => void;
 }) {
   const [chosen, setChosen] = useState<QueryOptionsStatus | null>(null);
-  return <GeneQueryInPage {...useQueryGenes({ target, options, portal }, chosen, setChosen)} onDraft={onDraft} />;
+  return <GeneQueryInPage {...useQueryGenes({ target, options }, chosen, setChosen)} onDraft={onDraft} />;
 }
 
 interface QueryGenesProps {
@@ -132,15 +104,12 @@ interface QueryGenesProps {
   target: (Omit<ResultsTarget, "query"> & { query?: string; title?: string }) | null;
   /** offer the profile and case-set choice */
   options?: boolean;
-  /** submit to cBioPortal's Results page (lib/results-settings.ts queryPages): whether it holds each study, by id */
-  portal?: Record<string, PortalHold | undefined>;
 }
 
-/** the query form's props for the gene editor, in a dialog or the page: its options above, what they refuse, and where Submit goes */
-function useQueryGenes({ target, options = true, portal }: QueryGenesProps, chosen: QueryOptionsStatus | null, setChosen: (s: QueryOptionsStatus) => void) {
+/** the query form's props for the gene editor, in a dialog or the page: its options above and what they refuse */
+function useQueryGenes({ target, options = true }: QueryGenesProps, chosen: QueryOptionsStatus | null, setChosen: (s: QueryOptionsStatus) => void) {
   const onOptions = useCallback((s: QueryOptionsStatus) => setChosen(s), [setChosen]);
   const narrowed = target?.filters.length ? "The query keeps the " + target.filters.length + " filter" + (target.filters.length === 1 ? "" : "s") + " on them." : "";
-  const away = portal && target ? leaving(target.studies, portal) : "";
   const exploreHref = target ? "/lab?" + new URLSearchParams({ tab: "explore", study: target.studies.join(",") }).toString() : "/lab";
   const limit = queryProductLimit(usePublicEnv());
   const submit = async (text: string, entries: string[], genes: number): Promise<string | void> => {
@@ -154,49 +123,25 @@ function useQueryGenes({ target, options = true, portal }: QueryGenesProps, chos
       if (r.error) return r.error;
       const big = queryLimitProblem(genes, chosen.samples, limit);
       if (big) return big;
-      if (picked.caseSet === CUSTOM_CASE_SET && !chosen.customIds) return "Please enter at least one ID in your custom case set.";
-      if (portal) return toPortal(text, entries, picked, chosen);
       if (picked.caseSet === CUSTOM_CASE_SET) {
-        const saved = await saveCaseIds(target.studies, chosen.customIds!.ids, chosen.customIds!.level);
+        if (!chosen.customIds) return "Please enter at least one ID in your custom case set.";
+        const saved = await saveCaseIds(target.studies, chosen.customIds.ids, chosen.customIds.level);
         if (typeof saved === "string") return saved;
-        picked = { ...picked, cases: { set: saved.set, level: chosen.customIds!.level, n: saved.n } };
+        picked = { ...picked, cases: { set: saved.set, level: chosen.customIds.level, n: saved.n } };
       }
     }
     window.location.assign(resultsHref({ studies: target.studies, filters: target.filters, query: text, options: picked }));
     // the page is leaving: keep the dialog as it is until it has
     return new Promise<void>(() => {});
   };
-  // the query as cBioPortal's own query page submits it: its parameters, a user-defined list's samples, a link or a post
-  const toPortal = async (text: string, entries: string[], picked: QueryOptions, chosen: QueryOptionsStatus): Promise<string | void> => {
-    if (!target || !portal) return;
-    if (target.filters.length) return "cBioPortal's query page has no filters like these, so its Results page would open a different set of samples";
-    let caseIds: string[] | undefined;
-    if (picked.caseSet === CUSTOM_CASE_SET) {
-      const c = await caseIdSamples(target.studies, chosen.customIds!.ids, chosen.customIds!.level);
-      if (typeof c === "string") return c;
-      caseIds = c.caseIds;
-    }
-    const params = legacyQueryParams(picked, chosen.data, target.studies, entries, caseIds);
-    if (!params || "why" in params) return params ? params.why : "the profiles and case sets are still loading";
-    const s = legacyResultsSubmit({ studies: target.studies, query: text, params: params.params }, portal);
-    if ("why" in s) return s.why;
-    if (s.method === "GET") window.location.assign(s.href); else post(s.action, s.fields);
-    return new Promise<void>(() => {});
-  };
   return {
     mode: "oql" as const, value: target?.query || "",
-    max: portal ? Infinity : RESULTS_MAX_GENES, applyLabel: "Submit Query",
-    description: [narrowed, away].filter(Boolean).join(" "),
+    max: RESULTS_MAX_GENES, applyLabel: "Submit Query",
+    description: narrowed,
     above: options && target ? <QueryOptionsPanel studies={target.studies} filtered={target.filters.length > 0} initial={target.options || null}
       exploreHref={exploreHref} onChange={onOptions} /> : undefined,
-    blockers: options ? chosen?.problems || [] : [], waiting: options && (!chosen || chosen.pending), portalReads: !!portal,
+    blockers: options ? chosen?.problems || [] : [], waiting: options && (!chosen || chosen.pending),
     refuse: options && chosen?.options && target ? (entries: string[]) => resolveQuery(chosen.options!, entries, target.studies.length, new Set(chosen.held), chosen.expression).error || null : undefined,
     onApply: (text: string, c: QueryCheck) => submit(text, c.entries.map((e) => e.text), c.genes.length),
   };
-}
-
-/** the dialog's word on where Submit goes, when it is cBioPortal */
-function leaving(studies: string[], portal: Record<string, PortalHold | undefined>): string {
-  const h = studies.map((s) => portal[s]).find((x): x is { portal: string } => !!x && "portal" in x);
-  return h ? "Submit Query opens the Results page on cBioPortal (" + h.portal.replace(/^https?:\/\//, "").replace(/\/+$/, "") + ")." : "";
 }
