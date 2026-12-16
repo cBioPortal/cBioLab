@@ -434,7 +434,9 @@ async function main() {
   try {
     const all = ((await (await fetch(BASE + "/api/studies")).json()).studies || []);
     const st = all.find((s) => s.id === STUDY), type = st.cancerType.toLowerCase();
-    const holds = (s, w) => [s.name, s.id, s.description, s.cancerType, s.cancerType ? "All" : ""].some((v) => (v || "").toLowerCase().includes(w));
+    // a word matches the study or any type on its OncoTree path, and the root "All" of a study with a type
+    const types = (s) => (s.typePath && s.typePath.length ? s.typePath : s.cancerType ? [s.cancerType] : []);
+    const holds = (s, w) => [s.name, s.id, s.description, ...types(s), types(s).length ? "All" : ""].some((v) => (v || "").toLowerCase().includes(w));
     const listed = async () => { await page.waitForTimeout(300); return Number((/([\d,]+) of [\d,]+/.exec(await page.locator("section[aria-label='choose studies']").innerText()) || [])[1]?.replace(/,/g, "")); };
     const NINE = ["tcga pancancer atlas", "tcga -legacy -pancancer", "tcga or icgc", "msk-impact", "-\"cell line\"", "breast", "esophageal OR stomach", "prostate msk", "serous"];
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
