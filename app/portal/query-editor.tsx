@@ -95,7 +95,7 @@ function post(action: string, fields: [string, string][]) {
  * "Query genes": the gene query dialog for a set of studies (and the filters that narrow them, when
  * there are any), with the query page's profile and case-set choice above the genes, whose "Submit
  * query" opens their Results page — cBioLab's, or, given `portal`, today's cBioPortal's, without
- * this Results page's 12-gene limit (the editor's own 30 entries and the genes × samples limit remain). The homepage, its rows' icons, the Results page's "Modify
+ * this Results page's 12-gene limit or the editor's 30 entries (the genes × samples limit remains). The homepage, its rows' icons, the Results page's "Modify
  * query" and Explore all ask for genes with it; the Results page's "Edit genes" asks for genes alone
  * (`options: false`), keeping the page's choice.
  */

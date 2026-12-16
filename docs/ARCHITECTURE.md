@@ -429,14 +429,14 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
 - **The homepage (`/`, `app/_home/`)** — cBioPortal's, in its words and with its sample counts
   (`lib/study-selection-stats.ts`): choose studies, then **Query By Gene** (the gene query dialog,
   whose Submit Query opens the Results page) OR **Explore Selected Studies** (the lab's Explore,
-  `/lab?tab=explore&study=a,b`). Its gene box speaks as the portal's does (`lib/gene-validation.ts`:
+  `/lab?tab=explore&study=a,b`). Its gene box offers the portal's example gene lists (`lib/example-gene-lists.ts`) and speaks as the portal's does (`lib/gene-validation.ts`:
   "Invalid gene symbols." with a bubble per symbol, invalid OQL, Submit's refusals), and one study's
   OQL naming data the study lacks is refused in the portal's words (`resolveQuery`). The deployment's `QUERY_PAGES`
   (`lib/results-settings.ts`) says whose pages these are: unset, today's cBioPortal's — its Study View
   and its Results page at `PORTAL_URL`, the query sent as the portal's own query page sends it
   (`lib/legacy-link.ts` `legacyStudyView`, `legacyResultsSubmit`; a user-defined case list as its
   samples, a query too long for a link posted to `/results`), without this Results page's 12-gene limit
-  (the gene editor's 30 entries remain); `cbiolab`, the lab's Explore and `/portal/results`. One study chooser serves it, Explore's picker and
+  nor the gene editor's 30 entries; `cbiolab`, the lab's Explore and `/portal/results`. One study chooser serves it, Explore's picker and
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
   data Filters, quick select, select all, rows with their quick-jump icons in `study-actions.tsx`),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,

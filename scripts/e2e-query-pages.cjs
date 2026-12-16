@@ -132,6 +132,29 @@ async function main() {
       seen.selected === "TP53: FOO(", JSON.stringify(seen));
   } catch (e) { ok(validatorName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
+  // the example gene lists over the box (GeneSetSelector): "User-defined List" and the portal's 34;
+  // a list fills the box (past this engine's 30 entries: the portal has no such limit), and an edit
+  // turns the choice back to "User-defined List"
+  const listsName = "the example gene lists fill the box, past 30 genes, and an edit makes it User-defined";
+  try {
+    await open([STUDY]);
+    const pick = dlg.getByRole("combobox", { name: "example gene lists" });
+    const start = await pick.innerText();
+    await pick.click();
+    const options = await page.getByRole("option").allInnerTexts();
+    await page.getByRole("option", { name: "General: Notch signaling (55 genes)" }).click();
+    const box = dlg.locator("textarea[aria-label='OQL query']");
+    await page.waitForFunction(() => /^ADAM10 ADAM17 /.test(document.querySelector("[role=dialog] textarea[aria-label='OQL query']")?.value || ""), null, { timeout: 10000 });
+    const genes = (await box.inputValue()).split(" ").length, chosen = await pick.innerText();
+    const capped = /at most 30 entries/.test(await dlg.innerText());
+    await box.press("End"); await box.type(" KRAS");
+    await page.waitForFunction(() => /^User-defined List/.test(document.querySelector("[role=dialog] [aria-label='example gene lists']")?.textContent || ""), null, { timeout: 10000 });
+    await page.keyboard.press("Escape");
+    ok(listsName, start.trim() === "User-defined List" && options.length === 35 && options[0] === "User-defined List" &&
+      options[1] === "Prostate Cancer: AR Signaling (10 genes)" && options[34] === "General: TGF-β Pathway (43 genes)" &&
+      genes === 55 && chosen.trim() === "General: Notch signaling (55 genes)" && !capped, JSON.stringify({ start, n: options.length, genes, chosen, capped }));
+  } catch (e) { ok(listsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
   // Submit Query: 13 genes, the portal's default profiles and case set, as its own link
   const submitName = "Submit Query opens cBioPortal's OncoPrint with 13 genes, the profiles and the case set";
   try {

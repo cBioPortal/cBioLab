@@ -49,7 +49,8 @@ export function describeSpec(s: OqlSpec): string {
   }
 }
 
-export function checkGeneQuery(text: string, mode: GeneQueryMode): QueryCheck {
+/** `maxEntries`: the most OQL entries taken (none past MAX_OQL_ENTRIES for this engine; cBioPortal's query page has no such limit) */
+export function checkGeneQuery(text: string, mode: GeneQueryMode, maxEntries = MAX_OQL_ENTRIES): QueryCheck {
   if (mode === "genes") {
     try {
       const tracks = parseGeneList(text);
@@ -75,7 +76,7 @@ export function checkGeneQuery(text: string, mode: GeneQueryMode): QueryCheck {
     }
   });
   const genes = [...new Set(entries.flatMap((e) => e.genes))];
-  const error = parts.length > MAX_OQL_ENTRIES ? "a query takes at most " + MAX_OQL_ENTRIES + " entries; this has " + parts.length : undefined;
+  const error = parts.length > maxEntries ? "a query takes at most " + maxEntries + " entries; this has " + parts.length : undefined;
   return { entries, genes, error };
 }
 
