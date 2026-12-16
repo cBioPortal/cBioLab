@@ -214,8 +214,16 @@ go round it:
   other studies say alone would be the count withheld (`assertExploredAlone`). An analysis asks each
   study apart, and may hold several.
 
-Views with no rules yet, and so refused for these studies: every one on `viewAggregate` but survival
-and overlap (enrichment, genome, pathways, cancertypes, incidence, labs, ...), and hotspots.
+- **A download gives what the view gave.** `lib/method-data.ts` runs a view's queries again for its
+  script's data files, and withholds their rows by the same rules.
+
+Enrichment leaves out a gene with too few altered or unaltered samples in a cohort, and says how many
+it left out; its q-values are over the genes it tested. Hotspots leaves out rare changes, counts a
+codon's rare mutation types as its commonest, and refuses a gene when too few patients have it mutated,
+not mutated, mutated in the germline alone, or mutated without one of the changes drawn.
+
+Views with no rules yet, and so refused for these studies: every other one on `viewAggregate` but
+survival and overlap (genome, pathways, cancertypes, mutcompare, incidence, labs, ...).
 
 What this does not stop:
 
@@ -225,6 +233,8 @@ What this does not stop:
   subtraction. Only a limit on, or a log of, what one reader asks would address it.
 - **Single values in a distribution.** A survival curve steps at each patient's own time, and a
   numeric attribute's minimum, maximum and quantiles are some patient's values. They carry no id.
+- **Samples, not patients.** Enrichment, hotspots' frequencies and Explore's gene tables count samples,
+  as cBioPortal does: ten samples may be fewer than ten patients.
 - **Who is asking.** The settings are the deployment's: every reader gets the same answer.
 
 ## Federation: where it stands

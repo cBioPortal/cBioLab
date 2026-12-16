@@ -87,7 +87,8 @@ import type { StudyAccess } from "./view-coverage.ts";
 import type { OncoprintPeer } from "./oncoprint.ts";
 import { PATIENT_ID, patientEventsSql, patientSamplesSql, toEvents, toSamples } from "./patient-timeline.ts";
 import { clinicalTable, clinicalMetaTable, ATTR_NAME_RE } from "./custom-data.ts";
-import { aggregateOnlyInstances, aggregateOnlyStudies, assertStatementAllowed, assertWithheld, isAggregateOnly, isPooledLabel, minCount, withholdRows } from "./aggregate-only.ts";
+import { aggregateOnlyInstances, aggregateOnlyStudies, assertStatementAllowed, assertWithheld, isAggregateOnly, isPooledLabel, minCount, WithheldError, withholdRows } from "./aggregate-only.ts";
+import { withholdLollipop } from "./lollipop-withhold.ts";
 import { PATIENT_KINDS, type PatientKind } from "./disclosure.ts";
 import { finiteSql } from "./sql-number.ts";
 import { PUTATIVE_DRIVER, resolveDrivers, type DriverSettings, type ResolvedDrivers } from "./driver-settings.ts";
@@ -2591,6 +2592,22 @@ export class AggregateResolver extends BaseResolver {
   }
   async variantCounts(def: CohortDef | null | undefined, genes: string[], least = 1): Promise<VariantReport> {
     return super.variantCounts(def, genes, Math.max(least, minCount()));
+  }
+  async viewAggregate(...args: Parameters<BaseResolver["viewAggregate"]>): Promise<ChRow[]> {
+    this.notLollipop(args[0]);
+    return super.viewAggregate(...args);
+  }
+  async viewAggregateMany(...args: Parameters<BaseResolver["viewAggregateMany"]>): Promise<ChRow[]> {
+    this.notLollipop(args[0]);
+    return super.viewAggregateMany(...args);
+  }
+  /** a lollipop's rows are withheld together, by lollipopCounts, and are nobody's to read apart */
+  private notLollipop(label: string): void {
+    if (label.startsWith("lollipop:")) throw new WithheldError(this.study + " is aggregate-only, and gives its lollipop's counts through lollipopCounts alone (" + label + ")");
+  }
+  async lollipopCounts(def: CohortDef | null | undefined, genes: string[], least = 1, oql?: LollipopOql, drivers?: DriverSettings, rows?: LollipopRows): Promise<LollipopReport> {
+    const min = minCount();
+    return withholdLollipop(await super.lollipopCounts(def, genes, Math.max(least, min), oql, drivers, rows), this.study, min);
   }
   /** a value-by-value distribution is mostly counts of one, so it is said to be unavailable, never sent */
   async attributeStats(def: CohortDef | null | undefined, attributes: string[], opts?: { histograms?: boolean; topValues?: number }): Promise<AttrStats[]> {

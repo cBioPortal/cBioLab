@@ -162,7 +162,7 @@ export function HotspotsBody({ v, hide: hideList, onHide, codons, onCodons, yMax
           <div className="lp-side">
             <GeneSummary g={genes[i]} grch38={!!v.grch38} status={statusSelection(table && table.gene === genes[i].gene ? table.filters?.[STATUS_COLUMN] : undefined)}
               {...(onTable ? { onStatus: (sel: StatusSelection) => onTable(withStatusFilter(table, genes[i].gene, statusFilter(sel))) } : {})} />
-            <AlterationGrid tally={genes[i].tally} classes={classes} hide={hide} onHide={set} annotated={v.annotated !== false} />
+            <AlterationGrid tally={genes[i].tally} classes={classes} hide={hide} onHide={set} annotated={v.annotated !== false} withheld={genes[i].withheld} />
           </div>
         </div>
       ))}

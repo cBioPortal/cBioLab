@@ -334,12 +334,11 @@ describe("R4 a plot", () => {
 
 describe("R4 a query nothing is decided about", () => {
   test("is refused, named for its study, and never sent", async () => {
-    for (const label of ["enrichment", "cancertypes:x", "geneCountsByPanel", "notgeneCounts", "somethingNew", "lollipop:changes"]) {
+    for (const label of ["enrichment", "cancertypes:x", "geneCountsByPanel", "notgeneCounts", "somethingNew", "mutcompare:profiled:A", "lollipop:changes"]) {
       await assert.rejects(closed().viewAggregate(label, null, () => "SELECT 1 AS secret" as never), /agg_s/);
       await assert.rejects(closed().viewAggregateMany(label, [null], () => "SELECT 1 AS secret" as never), /agg_s/);
     }
-    await assert.rejects(closed().lollipopCounts(null, ["TP53"]), /agg_s/);
-    assert.deepEqual(sent.filter((q) => /secret|TP53/.test(q)), []);
+    assert.deepEqual(sent.filter((q) => /secret/.test(q)), []);
   });
 });
 
@@ -364,9 +363,9 @@ describe("an analysis of an aggregate-only study", () => {
     on(/'TP53'/, [geneRow("TP53", 40)]);
     on(/AS dt|cam\.datatype/, [{ a: "MRN", dt: "STRING", name: "MRN" }, { a: "SEX", dt: "STRING", name: "Sex" }]);
     const ok = { kind: "compare", cohorts: ["A"], genes: ["TP53"] };
-    const r = await runAnalysis(doc({ views: [{ kind: "hotspots", cohorts: ["A"], genes: ["TP53"] },
+    const r = await runAnalysis(doc({ views: [{ kind: "genome", cohorts: ["A"] },
       { kind: "plot", cohorts: ["A"], x: { source: "clinical", attribute: "MRN" }, y: { source: "clinical", attribute: "SEX" } }, ok] }));
-    assert.ok(r.views[0].error, "hotspots");
+    assert.match(r.views[0].error || "", /agg_s/);
     assert.match(r.views[1].error || "", /MRN/);
     assert.equal(r.views[2].error, undefined);
   });

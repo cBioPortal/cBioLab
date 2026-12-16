@@ -10,7 +10,8 @@ function clinicalFacet(f: ClinicalFacet, min: number): ClinicalFacet {
     const NA = { v: "", n: f.na || 0 };
     const kept = dropSmall(f.na == null ? f.values : [...f.values, NA], (v) => v.n, min);
     const { na: _na, ...rest } = f;
-    return { ...rest, values: kept.filter((v) => v !== NA), ...(f.na != null && kept.includes(NA) ? { na: f.na } : {}) };
+    const size = (l: { n: number }[]) => l.reduce((s, v) => s + v.n, 0), gone = size(f.values) + (f.na || 0) - size(kept);
+    return { ...rest, values: kept.filter((v) => v !== NA), ...(gone && !isSmall(gone, min) ? { withheld: gone } : {}), ...(f.na != null && kept.includes(NA) ? { na: f.na } : {}) };
   }
   const { naCount, ...rest } = f;
   return { ...rest, ...(f.bins ? { bins: dropSmall(f.bins, (b) => b.count, min) } : {}), ...(naCount != null && !isSmall(naCount, min) ? { naCount } : {}) };
