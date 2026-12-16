@@ -144,12 +144,11 @@ async function homepage({ browser, ok, BASE }) {
       await panel.getByRole("radio", { name: /relative to normal samples/ }).click();
       const submit = dlg.getByRole("button", { name: "Submit Query" });
       const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      // refused as it is typed, before Submit (the portal's submitError disables its Submit the same way)
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53: EXP>2");
-      await ready();
-      await submit.click();
-      const alert = dlg.locator("[role=alert]");
-      await alert.waitFor({ timeout: 60000 });
-      const refused = await alert.innerText();
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query");
+        return b && b.disabled && /EXP command/.test(b.getAttribute("data-tip") || ""); }, null, { timeout: 60000 });
+      const refused = await submit.getAttribute("data-tip");
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53");
       await ready();
       await submit.click();
