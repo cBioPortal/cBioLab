@@ -38,6 +38,8 @@ export interface QueryOptionsStatus {
   expression: boolean;
   /** the samples the case set holds (caseSetSampleCount), for the size limit on submit; null when not known */
   samples: number | null;
+  /** the studies' profiles and case sets, for cBioPortal's parameters on submit (legacyQueryParams); null until read */
+  data: QueryOptionsData | null;
 }
 
 /** mRNA and protein: a profile chosen by id even across studies, where the other kinds are a data type */
@@ -112,7 +114,7 @@ export function QueryOptionsPanel({ studies, filtered, initial, exploreHref, onC
   const parsed = useMemo(() => (caseSet === CUSTOM_CASE_SET ? parseCaseIds(idsText, studies, level) : null), [caseSet, idsText, studies, level]);
 
   const status = useMemo((): QueryOptionsStatus => {
-    if (!data || !profiles) return { options: null, problems: error ? ["could not read the studies' profiles and case sets: " + error] : [], pending: !error, notes: [], held: [], expression, samples: null };
+    if (!data || !profiles) return { options: null, problems: error ? ["could not read the studies' profiles and case sets: " + error] : [], pending: !error, notes: [], held: [], expression, samples: null, data: null };
     const o: QueryOptions = { profiles, z, rppaZ, caseSet };
     const problems = [profilesProblem(o), optionsProblem(o, data.profiles, studies.length)];
     if (caseSet === CUSTOM_CASE_SET) {
@@ -125,7 +127,7 @@ export function QueryOptionsPanel({ studies, filtered, initial, exploreHref, onC
       without.length ? "the case set leaves out " + without.join(", ") + ", which " + (without.length === 1 ? "has" : "have") + " no such sample list" : null,
       ...data.unavailable.map((u) => u.why),
     ].filter(Boolean) as string[];
-    return { options: o, problems: problems.filter(Boolean) as string[], pending: idsLoading, notes, held: [...heldKinds(data.profiles)], expression,
+    return { options: o, problems: problems.filter(Boolean) as string[], pending: idsLoading, notes, held: [...heldKinds(data.profiles)], expression, data,
       samples: caseSetSampleCount(o, studies, lists, parsed && "ids" in parsed ? Math.max(1, parsed.ids.length) : undefined),
       ...(parsed && "ids" in parsed && parsed.ids.length ? { customIds: { ids: parsed.ids, level } } : {}) };
   }, [data, error, profiles, z, rppaZ, caseSet, parsed, level, several, studies, lists, idsLoading, expression]);

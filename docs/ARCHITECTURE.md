@@ -428,7 +428,12 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   applied to the wrong view; the defaults themselves are rebuilt from the query.
 - **The homepage (`/`, `app/_home/`)** — cBioPortal's: choose studies, then **Explore selected
   studies** (the lab's Explore, `/lab?tab=explore&study=a,b`) or **Query by gene** (the gene query
-  dialog, whose Submit opens the Results page). One study chooser serves it, Explore's picker and
+  dialog, whose Submit opens the Results page). The deployment's `QUERY_PAGES`
+  (`lib/results-settings.ts`) says whose pages these are: unset, today's cBioPortal's — its Study View
+  and its Results page at `PORTAL_URL`, the query sent as the portal's own query page sends it
+  (`lib/legacy-link.ts` `legacyStudyView`, `legacyResultsSubmit`; a user-defined case list as its
+  samples, a query too long for a link posted to `/results`), without this Results page's 12-gene limit
+  (the gene editor's 30 entries remain); `cbiolab`, the lab's Explore and `/portal/results`. One study chooser serves it, Explore's picker and
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
   data Filters, quick select, select all, rows with their quick-jump icons in `study-actions.tsx`),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,

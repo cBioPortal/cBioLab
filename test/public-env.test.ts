@@ -11,6 +11,13 @@ test("unset PUBLIC_ENV exposes the default names only", () => {
     { EXAMPLES_URL: "https://cbiolab.vercel.app" });
 });
 
+test("A13: the default public names include QUERY_PAGES and STUDYVIEW_MAX_SAMPLES, which the home page reads", () => {
+  assert.ok(DEFAULT_PUBLIC_ENV.includes("QUERY_PAGES"));
+  assert.ok(DEFAULT_PUBLIC_ENV.includes("STUDYVIEW_MAX_SAMPLES"));
+  assert.deepEqual(publicEnv({ QUERY_PAGES: "cbiolab", STUDYVIEW_MAX_SAMPLES: "1000", CLICKHOUSE_PASSWORD: "x" }),
+    { QUERY_PAGES: "cbiolab", STUDYVIEW_MAX_SAMPLES: "1000" });
+});
+
 test("PUBLIC_ENV names exactly what is sent, and leaves out what is unset", () => {
   assert.deepEqual(publicEnv({ PUBLIC_ENV: "PORTAL_URL, EXAMPLES_URL", PORTAL_URL: "https://www.cbioportal.org", CLICKHOUSE_URL: "u" }),
     { PORTAL_URL: "https://www.cbioportal.org" });

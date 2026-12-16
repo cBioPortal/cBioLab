@@ -1,6 +1,36 @@
 // The Results page's deployment settings, read in the browser through the public environment
-// (lib/public-env.ts): how many studies one gene query may cover, and when expression data may be
-// compared across studies. Browser-safe and pure.
+// (lib/public-env.ts): which pages the homepage's query opens, how many studies one gene query may
+// cover, and when expression data may be compared across studies. Browser-safe and pure.
+
+/**
+ * Which pages the homepage's "Submit query" and "Explore selected studies" open: today's cBioPortal
+ * (its Results page and Study View, at PORTAL_URL) or cBioLab's own (/portal/results and Explore).
+ */
+export type QueryPages = "cbioportal" | "cbiolab";
+
+/**
+ * QUERY_PAGES, "cbioportal" or "cbiolab". Unset (or anything else) it is cBioPortal's, except in
+ * local mode, whose imported studies the portal does not hold.
+ */
+export function queryPages(env: Record<string, string | undefined>): QueryPages {
+  const v = String(env.QUERY_PAGES || "").trim().toLowerCase();
+  if (v === "cbiolab" || v === "cbioportal") return v;
+  return env.CBIOLAB_LOCAL === "1" ? "cbiolab" : "cbioportal";
+}
+
+/** STUDYVIEW_MAX_SAMPLES unset: cbioportal.org's studyview_max_samples_selected (its /config_service, 2026-12) */
+export const STUDYVIEW_MAX_SAMPLES_DEFAULT = 500_000;
+
+/**
+ * STUDYVIEW_MAX_SAMPLES, the portal's studyview_max_samples_selected: the most samples several
+ * studies may hold for "Explore selected studies" to open them in its Study View. A whole number;
+ * 0 is no limit, as the portal reads it; anything else is the default.
+ */
+export function studyViewMaxSamples(env: Record<string, string | undefined>): number {
+  const raw = env.STUDYVIEW_MAX_SAMPLES;
+  const n = Number(raw);
+  return raw != null && raw.trim() !== "" && Number.isInteger(n) && n >= 0 ? n : STUDYVIEW_MAX_SAMPLES_DEFAULT;
+}
 
 /** RESULTS_MAX_STUDIES unset: the most studies one gene query covers */
 export const RESULTS_MAX_STUDIES_DEFAULT = 50;

@@ -83,7 +83,8 @@ async function loadServerRefs({ refs, req }: ServerRefs): Promise<CustomDataset[
 /** a frozen feature resolves every column of a figure, so this matches FEATURE_PATIENT_LIMIT */
 export const RESOLVE_LIMIT = 250_000;
 
-export interface ResolvedCase { study: string; patient: string; sample?: string }
+/** a case an id names: a sample (sample ids), or a patient with its samples (patient ids) */
+export interface ResolvedCase { study: string; patient: string; sample?: string; samples?: string[] }
 export interface ResolveResult {
   /** per input id, in input order: the cases it names (empty = unmatched) */
   matches: ResolvedCase[][];
@@ -92,6 +93,24 @@ export interface ResolveResult {
   multiStudy: number;
   /** studies ids were not matched against, and why */
   refused: { study: string; reason: string }[];
+}
+
+/**
+ * sample_derived's rows ([study, patient, sample]) as the cases each id names, keyed by study and
+ * id: a sample, or a patient once, with each of its samples (the query page sends a patient's
+ * samples to cBioPortal, whose Results link takes sample ids only).
+ */
+export function foldCaseRows(rows: string[][], level: "patient" | "sample"): Map<string, ResolvedCase[]> {
+  const found = new Map<string, ResolvedCase[]>();
+  for (const [study, patient, sample] of rows) {
+    const key = study + "\t" + (level === "sample" ? sample : patient);
+    const list = found.get(key) ?? [];
+    if (level === "sample") list.push({ study, patient, sample });
+    else if (!list.length) list.push({ study, patient, samples: [sample] });
+    else if (!list[0].samples!.includes(sample)) list[0].samples!.push(sample);
+    found.set(key, list);
+  }
+  return found;
 }
 
 /**
@@ -136,13 +155,7 @@ export async function resolveCaseIds(studies: string[], level: "patient" | "samp
         "WHERE cancer_study_identifier IN (" + ss.map(sq).join(",") + ")\n" +
         "  AND " + col + " IN (SELECT id FROM _upload_ids)", conn);
     });
-    for (const [study, patient, sample] of r.rows as string[][]) {
-      const key = study + "\t" + (level === "sample" ? sample : patient);
-      const list = found.get(key) ?? [];
-      if (level === "sample") list.push({ study, patient, sample });
-      else if (!list.length) list.push({ study, patient });
-      found.set(key, list);
-    }
+    for (const [k, v] of foldCaseRows(r.rows as string[][], level)) found.set(k, v);
   }
   let unmatched = 0, multiStudy = 0;
   const matches = parsed.map((p) => {
