@@ -1,7 +1,6 @@
-// The homepage's frame when its queries open today's cBioPortal (QUERY_PAGES unset or cbioportal):
-// the portal's header links, its right column's Example Queries and, on the public portal, its
-// AACR GENIE notice — all addresses on the portal at PORTAL_URL, as cBioPortal's own homepage has
-// them (cbioportal-frontend PortalHeader.tsx tabs(), RightBar.tsx getExampleSection,
+// The homepage's frame, as today's cBioPortal's homepage has it: the portal's header links, its
+// right column's Example Queries and, on the public portal, its AACR GENIE notice — all addresses on
+// the portal at PORTAL_URL, as cBioPortal's own homepage has them (cbioportal-frontend PortalHeader.tsx tabs(), RightBar.tsx getExampleSection,
 // QueryContainer.tsx; the links cbioportal.org's /config_service shows, read 2026-12-16: R/MATLAB
 // hidden, Donate shown). HOMEPAGE_BLURB is the portal's skin_blurb, as plain text (cbioportal.org's
 // is empty).
