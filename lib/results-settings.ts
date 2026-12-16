@@ -3,7 +3,7 @@
 // cover, and when expression data may be compared across studies. Browser-safe and pure.
 
 /**
- * Which pages the homepage's "Submit query" and "Explore selected studies" open: today's cBioPortal
+ * Which pages the homepage's "Submit Query" and "Explore Selected Studies" open: today's cBioPortal
  * (its Results page and Study View, at PORTAL_URL) or cBioLab's own (/portal/results and Explore).
  */
 export type QueryPages = "cbioportal" | "cbiolab";
@@ -23,7 +23,7 @@ export const STUDYVIEW_MAX_SAMPLES_DEFAULT = 500_000;
 
 /**
  * STUDYVIEW_MAX_SAMPLES, the portal's studyview_max_samples_selected: the most samples several
- * studies may hold for "Explore selected studies" to open them in its Study View. A whole number;
+ * studies may hold for "Explore Selected Studies" to open them in its Study View. A whole number;
  * 0 is no limit, as the portal reads it; anything else is the default.
  */
 export function studyViewMaxSamples(env: Record<string, string | undefined>): number {

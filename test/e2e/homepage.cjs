@@ -32,7 +32,7 @@ async function homepage({ browser, ok, BASE }) {
       await page.getByLabel("search studies").fill("coadread_tcga_pub");
       await page.getByRole("checkbox", { name: /^Select all/ }).click();
       const picked = await page.locator("label.study-row.sel").count();
-      const explore = await page.locator("a", { hasText: "Explore selected studies" }).getAttribute("href");
+      const explore = await page.locator("a", { hasText: "Explore Selected Studies" }).getAttribute("href");
       // a row's icon asks for that study alone, and does not tick it
       await page.getByLabel("search studies").fill("brca_tcga");
       await page.getByRole("button", { name: "query genes in brca_tcga", exact: true }).click();
@@ -44,8 +44,8 @@ async function homepage({ browser, ok, BASE }) {
       await query.click();
       const title = await dlg.getByRole("heading").first().innerText();
       await dlg.locator("textarea").fill("KRAS: MUT\nBRAF");
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit query"); return b && !b.disabled; }, null, { timeout: 60000 });
-      await dlg.getByRole("button", { name: "Submit query" }).click();
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      await dlg.getByRole("button", { name: "Submit Query" }).click();
       await page.waitForURL(/\/portal\/results\?/, { timeout: 60000 });
       const q = new URL(page.url()).searchParams;
       await page.waitForFunction(() => document.querySelector(".viewcard") && !document.querySelector(".viewcard[aria-busy]"), null, { timeout: 240000 });
@@ -103,8 +103,8 @@ async function homepage({ browser, ok, BASE }) {
       await page.getByRole("option", { name: "User-defined Case List" }).click();
       await panel.getByLabel("Enter case IDs").fill("TCGA-A1-A0SB-01 TCGA-A1-A0SD-01 NOT-A-SAMPLE");
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53");
-      const submit = dlg.getByRole("button", { name: "Submit query" });
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      const submit = dlg.getByRole("button", { name: "Submit Query" });
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
       await submit.click();
       const alert = dlg.locator("[role=alert]");
       await alert.waitFor({ timeout: 60000 });
@@ -142,8 +142,8 @@ async function homepage({ browser, ok, BASE }) {
       const panel = dlg.locator("[data-test=queryOptions]");
       await panel.getByRole("checkbox", { name: "mRNA Expression" }).waitFor({ timeout: 60000 });
       await panel.getByRole("radio", { name: /relative to normal samples/ }).click();
-      const submit = dlg.getByRole("button", { name: "Submit query" });
-      const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      const submit = dlg.getByRole("button", { name: "Submit Query" });
+      const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53: EXP>2");
       await ready();
       await submit.click();
@@ -194,8 +194,8 @@ async function homepage({ browser, ok, BASE }) {
       const notes = await panel.locator(":scope > p").allInnerTexts();
       const WARN = "You are combining studies with molecular data based on both GRCh37/hg19 and GRCh38/hg38. This is not fully supported yet. Please double check your findings";
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53");
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit query"); return b && !b.disabled; }, null, { timeout: 60000 });
-      await dlg.getByRole("button", { name: "Submit query" }).click();
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      await dlg.getByRole("button", { name: "Submit Query" }).click();
       await page.waitForURL(/\/portal\/results\?/, { timeout: 60000 });
       await page.locator("[data-test=queryOptionsSummary]").waitFor({ timeout: 120000 });
       const results = await page.locator("main").innerText();
@@ -257,8 +257,8 @@ async function homepage({ browser, ok, BASE }) {
       await page.getByRole("button", { name: "query genes in coadread_tcga_pub", exact: true }).click();
       const dlg = page.locator("[role=dialog].gene-query-dialog");
       await dlg.locator("textarea").fill("KRAS: MUT\nBRAF");
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit query"); return b && !b.disabled; }, null, { timeout: 60000 });
-      await dlg.getByRole("button", { name: "Submit query" }).click();
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      await dlg.getByRole("button", { name: "Submit Query" }).click();
       await page.waitForURL(/\/portal\/results\?/, { timeout: 60000 });
       const q = new URL(page.url()).searchParams;
       await page.locator("[role=tab]").filter({ hasText: /^Oncoprint$/ }).first().waitFor({ timeout: 120000 });

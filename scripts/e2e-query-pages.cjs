@@ -1,5 +1,5 @@
 // The homepage's query on today's cBioPortal (issue #518), against a server whose QUERY_PAGES is
-// cBioPortal's: "Explore selected studies" opens its Study View, "Submit query" its Results page —
+// cBioPortal's: "Explore Selected Studies" opens its Study View, "Submit Query" its Results page —
 // past cBioLab's 12-gene limit, with the query page's profiles, case set and a user-defined case list
 // (by sample and by patient ID) as the portal's own query page sends them, posted to /results when
 // the link would be too long — and studies the portal does not hold, or too many samples for its
@@ -37,7 +37,7 @@ async function main() {
     return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>portal</title><p>the portal</p>" });
   });
   const dlg = page.locator("[role=dialog].gene-query-dialog");
-  const submitReady = () => page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit query"); return b && !b.disabled; }, null, { timeout: 60000 });
+  const submitReady = () => page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
   /** the homepage with these studies selected, the query dialog open on them */
   const open = async (studies) => {
     await page.goto(BASE + "/?studies=" + studies.join(","), { waitUntil: "domcontentloaded" });
@@ -56,32 +56,62 @@ async function main() {
     const before = seen.length;
     await dlg.locator("textarea[aria-label='OQL query']").fill(genes.join("\n"));
     await submitReady();
-    await dlg.getByRole("button", { name: "Submit query" }).click();
+    await dlg.getByRole("button", { name: "Submit Query" }).click();
     for (let i = 0; i < 120 && seen.length === before; i++) await page.waitForTimeout(500);
     return seen[before];
   };
 
-  // Explore selected studies: the portal's Study View, its link and words
-  const exploreName = "Explore selected studies opens cBioPortal's Study View of the selection";
+  // Explore Selected Studies: the portal's Study View, its link and words
+  const exploreName = "Explore Selected Studies opens cBioPortal's Study View of the selection";
   try {
     await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
-    const explore = page.locator("a", { hasText: "Explore selected studies" });
+    const explore = page.locator("a", { hasText: "Explore Selected Studies" });
     await explore.waitFor({ timeout: 120000 });
     await page.waitForFunction(() => /cbioportal\.org/.test(document.querySelector("a.exploreselected")?.getAttribute("href") || ""), null, { timeout: 120000 });
     const href = await explore.getAttribute("href"), tip = await explore.getAttribute("data-tip");
     ok(exploreName, href === PORTAL + "/study?id=" + STUDY && /Open summary of selected studies on cBioPortal \(www\.cbioportal\.org\)/.test(tip || ""), JSON.stringify({ href, tip }));
   } catch (e) { ok(exploreName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // Submit query: 13 genes, the portal's default profiles and case set, as its own link
-  const submitName = "Submit query opens cBioPortal's OncoPrint with 13 genes, the profiles and the case set";
+  // the page in the portal's words (QueryContainer, CancerStudySelector, StudySelectorStats): its
+  // heading and Help link, its count of samples (the study list's, unseparated), the buttons and
+  // their tips, the row's sample column, and the gene step's box and OQL hint
+  const wordsName = "the query page in cBioPortal's words, counting samples";
+  try {
+    const list = await (await fetch(BASE + "/api/studies")).json();
+    const st = (list.studies || list).find((s) => s.id === STUDY);
+    await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
+    await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+    const head = await page.evaluate(() => {
+      const sec = document.querySelector("section[aria-label='choose studies']");
+      const h2 = sec?.querySelector("h2")?.textContent, help = [...sec.querySelectorAll("a")].find((a) => /^Help/.test(a.textContent))?.href;
+      const bar = sec?.querySelector(".sticky")?.innerText.replace(/\s+/g, " ").trim();
+      const tips = [...sec.querySelectorAll(".querybygene, .exploreselected")].map((b) => b.getAttribute("data-tip"));
+      return { h2, help, bar, tips, col: sec?.querySelector(".study-head .pts")?.textContent };
+    });
+    await page.getByRole("button", { name: "Deselect all" }).first().click();
+    const empty = await page.evaluate(() => ({ bar: document.querySelector("section[aria-label='choose studies'] .sticky")?.innerText.replace(/\s+/g, " ").trim(),
+      tip: document.querySelector(".querybygene")?.getAttribute("data-tip") }));
+    await open([STUDY]);
+    const gene = await dlg.evaluate((d) => ({ ph: d.querySelector("textarea[aria-label='OQL query']")?.getAttribute("placeholder"),
+      hint: [...d.querySelectorAll("a")].find((a) => /^Hint: Learn Onco Query Language/.test(a.textContent))?.href }));
+    await page.keyboard.press("Escape");
+    ok(wordsName, head.h2 === "Select Studies for Visualization & Analysis:" && head.help === "https://docs.cbioportal.org/user-guide/by-page/#homepage" &&
+      head.bar === "1 study selected (" + st.samples + " samples) Query By Gene OR Explore Selected Studies" && head.tips[0] === "Continue to query configuration" &&
+      head.col === "Samples" && new RegExp("^\\d+ studies available \\(\\d{" + String(st.samples).length + ",} samples\\)").test(empty.bar) &&
+      empty.tip === "Please select at least one study above" && gene.ph === "Enter HUGO Gene Symbols, Gene Aliases, or OQL" &&
+      gene.hint === "https://docs.cbioportal.org/user-guide/by-page/#oql", JSON.stringify({ head, empty, gene, samples: st?.samples }));
+  } catch (e) { ok(wordsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
+  // Submit Query: 13 genes, the portal's default profiles and case set, as its own link
+  const submitName = "Submit Query opens cBioPortal's OncoPrint with 13 genes, the profiles and the case set";
   try {
     await open([STUDY]);
-    const about = (/Submit query opens [^\n]*/.exec(await dlg.innerText()) || [""])[0];
+    const about = (/Submit Query opens [^\n]*/.exec(await dlg.innerText()) || [""])[0];
     const s = await submitted(GENES);
     const u = new URL(s.url), q = u.searchParams;
     ok(submitName, s.method === "GET" && u.pathname === "/results/oncoprint" && q.get("cancer_study_list") === STUDY &&
       q.get("gene_list") === GENES.join("\n") && q.get("case_set_id") === STUDY + "_cnaseq" && /(^|,)mutations(,|$)/.test(q.get("profileFilter") || "") &&
-      /(^|,)gistic(,|$)/.test(q.get("profileFilter") || "") && !q.has("case_ids") && /Submit query opens the Results page on cBioPortal \(www\.cbioportal\.org\)/.test(about),
+      /(^|,)gistic(,|$)/.test(q.get("profileFilter") || "") && !q.has("case_ids") && /Submit Query opens the Results page on cBioPortal \(www\.cbioportal\.org\)/.test(about),
       JSON.stringify({ method: s.method, path: u.pathname, query: q.toString().slice(0, 300), about }));
   } catch (e) { ok(submitName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
@@ -104,7 +134,7 @@ async function main() {
     await userDefined(["TCGA-A1-A0SB", "NOT-A-PATIENT"], true);
     await dlg.locator("textarea[aria-label='OQL query']").fill("TP53");
     await submitReady();
-    await dlg.getByRole("button", { name: "Submit query" }).click();
+    await dlg.getByRole("button", { name: "Submit Query" }).click();
     const alert = dlg.locator("[role=alert]");
     await alert.waitFor({ timeout: 60000 });
     const refused = await alert.innerText();
@@ -138,7 +168,7 @@ async function main() {
   } catch (e) { ok(postName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // a study the portal does not hold: both ways refused, saying why
-  const heldName = "a study cBioPortal does not hold: Query by gene and Explore are refused with the reason";
+  const heldName = "a study cBioPortal does not hold: Query By Gene and Explore are refused with the reason";
   try {
     if (!notHeld) throw new Error("no study in /api/studies that the portal does not hold");
     await page.goto(BASE + "/?studies=" + STUDY + "," + notHeld.id, { waitUntil: "domcontentloaded" });
