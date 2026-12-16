@@ -100,8 +100,6 @@ export interface GeneQueryDialogProps {
   applyLabel?: string;
   /** what the form above refuses of the query as typed (one study's OQL naming data it lacks), said before Submit */
   refuse?: (entries: string[]) => string | null;
-  /** the query goes to cBioPortal, which reads the OQL this engine refuses (GAIN, HETLOSS, GERMLINE, SOMATIC): not refused here */
-  portalReads?: boolean;
 }
 
 export function GeneQueryDialog(p: GeneQueryDialogProps) {
@@ -136,10 +134,8 @@ export interface GeneEditorStatus {
  * for a dialog (GeneQueryDialog) or a page that asks for genes in place (the homepage's query step).
  * It keeps the text being typed to itself and reports it, with what it says, through `onChange`.
  */
-export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, sideClass, placeholder, portal = false, portalReads = false }: {
+export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, sideClass, placeholder, portal = false }: {
   mode: GeneQueryMode;
-  /** the query goes to cBioPortal, which reads OQL this engine refuses: such an entry is noted, not refused */
-  portalReads?: boolean;
   /** the query page's: cBioPortal's line under the box and its words for what stops Submit (lib/gene-validation.ts) */
   portal?: boolean;
   /** what the empty box says (by default an example of the mode's syntax) */
@@ -159,8 +155,7 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
   const [saving, setSaving] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const lists = useGeneLists();
-  // a query bound for cBioPortal takes as many entries as its query page does: no limit of this engine's
-  const check = useMemo(() => checkGeneQuery(text, mode, portalReads ? Infinity : undefined), [text, mode, portalReads]);
+  const check = useMemo(() => checkGeneQuery(text, mode), [text, mode]);
   const env = usePublicEnv();
   const examples = useMemo(() => portal ? exampleGeneLists(env.QUERY_SETS_OF_GENES) : null, [portal, env.QUERY_SETS_OF_GENES]);
   const exampleOptions = useMemo(() => examples ? geneListOptions(examples.lists) : [], [examples]);
@@ -193,7 +188,7 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
     check.error,
     mode === "genes" && !groups && check.tracks?.some((t) => typeof t !== "string") ? "merged rows ([A B]) are the oncoprint's; list each gene on its own here" : null,
     mode === "genes" && !groups && check.tracks?.some((t) => typeof t === "string" && t.includes(":")) ? "a row's OQL (KRAS: AMP) is the oncoprint's; this view draws every alteration of its genes" : null,
-    ...entryErrors.filter((e) => !legacy || (isRefusedOql(e.error!) && !portalReads)).map((e) => e.text + " — " + e.error),
+    ...entryErrors.filter((e) => !legacy || isRefusedOql(e.error!)).map((e) => e.text + " — " + e.error),
     ...(legacy ? [legacyProblem] : [
       ...unknown.map((c) => c.symbol + " is not a gene symbol"),
       ...aliases.map((c) => c.symbol + " is an alias of " + c.hugo!.join(" / ")),
@@ -287,8 +282,7 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                         : <Check className="size-3.5 shrink-0 translate-y-0.5 text-primary" aria-label="ok" />}
                       <code className="shrink-0 font-mono text-md">{e.text}</code>
                       <span className={cn("min-w-0", bad ? "text-destructive" : "text-muted-foreground")}>
-                        {e.error && portalReads && isRefusedOql(e.error) ? <span className="text-muted-foreground">read by cBioPortal; cBioLab&apos;s own pages refuse it ({e.error})</span>
-                          : e.error ? e.error
+                        {e.error ? e.error
                           : cs.filter((c) => c?.status === "unknown").length ? cs.filter((c) => c?.status === "unknown").map((c) => c!.symbol).join(", ") + " is not a gene symbol"
                           : alias ? <>alias of {alias.hugo!.map((h, k) => <span key={h}>{k ? " / " : ""}
                               <Button variant="link" size="inline" className="font-mono" onClick={() => setText((t) => replaceSymbol(t, alias.symbol, h))}>{h}</Button></span>)} — click to use it</>
@@ -355,7 +349,7 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
  * genes step (the editor, under "Enter Genes:" when there is a form above), what stops applying in
  * words, and apply itself. `done` follows an apply the place it is in need not wait for.
  */
-function useGeneForm({ mode, value, onApply, min = 1, max = 30, groups = false, applyLabel = "Apply", above, blockers = [], waiting = false, refuse, portalReads }:
+function useGeneForm({ mode, value, onApply, min = 1, max = 30, groups = false, applyLabel = "Apply", above, blockers = [], waiting = false, refuse }:
   Omit<GeneQueryDialogProps, "open" | "onOpenChange" | "title">, done: () => void, sideClass?: string) {
   const lists = useGeneLists();
   const [status, setStatus] = useState<GeneEditorStatus | null>(null);
@@ -377,7 +371,7 @@ function useGeneForm({ mode, value, onApply, min = 1, max = 30, groups = false, 
   };
   const why = applying ? applyLabel.toLowerCase() + "…" : waiting ? "waiting for the form to load" : status?.pending ? "waiting for the symbols to be checked" : problems.join("\n");
   const editor = <GeneQueryEditor mode={mode} value={value} min={min} max={max} groups={groups} onChange={setStatus} onSubmit={apply}
-    sideClass={sideClass} placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} portalReads={portalReads} />;
+    sideClass={sideClass} placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
   // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
   const genes = above ? <section className={cn(STEP_WELL, "gap-2")}>
     <StepHeading n={3} label="Enter Genes:" hint={how}

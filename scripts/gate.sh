@@ -164,11 +164,13 @@ e2e() {
   # (lib/db.ts), so a gate run starts empty and never writes to the real database. An empty value
   # is kept by Next (it does not overwrite a variable that is already set from .env.local), and
   # lib/db.ts treats it as unset.
-  # The homepage's query opens cBioLab's own Results page here (QUERY_PAGES): the suite checks those
-  # pages through it. Its way to cBioPortal is checked below, on a server of its own.
-  (DATABASE_URL= SUPABASE_DB_URL= QUERY_PAGES=cbiolab npm start -- -p $PORT >/tmp/gate-server-$PORT.log 2>&1 &)
+  (DATABASE_URL= SUPABASE_DB_URL= npm start -- -p $PORT >/tmp/gate-server-$PORT.log 2>&1 &)
   for _ in $(seq 1 40); do curl -sf -o /dev/null --max-time 5 "http://127.0.0.1:$PORT/lab" && break; sleep 3; done
   set +e; E2E_PORT=$PORT E2E_LOGIN_EMAIL=e2e@gate.test node e2e.cjs; RC=$?; set -e
+  # the homepage's query page in cBioPortal's words (issue #518), on the same server
+  phase "e2e: the query page in cBioPortal's words"
+  set +e; E2E_PORT=$PORT node scripts/e2e-query-pages.cjs; QRC=$?; set -e
+  [ $RC -eq 0 ] && RC=$QRC
   fuser -k $PORT/tcp >/dev/null 2>&1 || true
   # Patient-level federation: the same build restarted with its second database (the fixture study)
   # served to itself as a simulated peer through its own federation API (lib/loopback-peer.ts), both
@@ -181,15 +183,6 @@ e2e() {
   set +e; E2E_PORT=$PORT node scripts/e2e-federation.cjs; FRC=$?; set -e
   fuser -k $PORT/tcp >/dev/null 2>&1 || true
   [ $RC -eq 0 ] && RC=$FRC
-  # The homepage's query on today's cBioPortal (QUERY_PAGES=cbioportal): the same build restarted, its
-  # Study View limit low enough to refuse two studies; the portal's pages are answered in the browser.
-  phase "e2e: the homepage's query on cBioPortal"
-  sleep 2
-  (DATABASE_URL= SUPABASE_DB_URL= QUERY_PAGES=cbioportal STUDYVIEW_MAX_SAMPLES=1000 npm start -- -p $PORT >/tmp/gate-server-query-$PORT.log 2>&1 &)
-  for _ in $(seq 1 40); do curl -sf -o /dev/null --max-time 5 "http://127.0.0.1:$PORT/lab" && break; sleep 3; done
-  set +e; E2E_PORT=$PORT node scripts/e2e-query-pages.cjs; QRC=$?; set -e
-  fuser -k $PORT/tcp >/dev/null 2>&1 || true
-  [ $RC -eq 0 ] && RC=$QRC
   return 0
 }
 

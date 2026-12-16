@@ -10,15 +10,12 @@ import { api } from "./api.ts";
 import { customDataKey } from "./custom-data-client.ts";
 import { isCustomAttr } from "../../lib/custom-data-names.ts";
 import type { ProfileInfo } from "../../lib/profile-catalog.ts";
-import type { PortalHold } from "../../lib/legacy-link.ts";
 
 export type StudyInfo = {
   id: string; name: string; cancerType?: string; patients: number; samples: number; timelinePatients: number;
   caps?: Record<string, boolean>; oncokb?: boolean; instance?: string; instanceLabel?: string;
   /** how this deployment reaches it, for which views can be drawn (lib/view-coverage.ts) */
   access?: StudyAccess;
-  /** whether the cBioPortal at PORTAL_URL holds it (lib/legacy-link.ts portalHold) */
-  portal?: PortalHold;
 };
 export type TrackAttrs = {
   key: string;
