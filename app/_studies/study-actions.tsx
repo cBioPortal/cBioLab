@@ -4,11 +4,8 @@
 // whatever is ticked; a click on one never ticks the row. Explore runs them in place, the homepage
 // links to them — the same icons either way. When the homepage's queries open cBioPortal, its rows
 // carry the portal's own icons instead (PortalRowActions).
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Dna, Info, PieChart } from "lucide-react";
 import { Button } from "../_ui/button";
-import { api } from "../lab/api.ts";
 import { descriptionParts } from "../../lib/study-view-header.ts";
 import { cn } from "../../lib/cn";
 
@@ -50,39 +47,21 @@ export function StudyRowActions({ id, acts }: { id: string; acts: RowActs }) {
   );
 }
 
-/** the study's description, read when first asked for (on hover or focus) and kept */
-function useAbout(id: string, want: boolean) {
-  return useQuery({
-    queryKey: ["study-about", id],
-    enabled: want,
-    staleTime: Infinity,
-    queryFn: async ({ signal }) => {
-      const j = await (await api.studyAbout(id, { signal })).json();
-      if (j.error) throw new Error(j.error);
-      return j.about as { name: string; description: string; pmid: string | null } | null;
-    },
-  });
-}
-
 /**
  * A study row's icons as cBioPortal's query page has them (StudyList renderStudyLinks): ⓘ the
- * study's description, the book to its PubMed record (drawn without a link when it has none, as the
+ * study's description (the study list's, read as text), the book to its PubMed record (drawn without a link when it has none, as the
  * portal draws it), and the pie to its summary on the portal (its Study View, `summary`). The
  * portal's lock is not drawn: a study the reader may not open is not listed here at all.
  */
-export function PortalRowActions({ s, summary }: { s: { id: string; name: string; pmid?: string | null }; summary: { href: string | null; tip: string } }) {
-  const [want, setWant] = useState(false);
-  const about = useAbout(s.id, want);
-  const desc = about.data ? descriptionParts(about.data.description).map((p) => p.text).join("").replace(/\s+/g, " ").trim() : "";
-  const infoTip = !want || about.isPending ? "reading " + s.name + "'s description…"
-    : about.isError ? s.name + "'s description could not be read: " + String((about.error as Error)?.message || about.error)
-    : desc || s.name + " has no description";
+export function PortalRowActions({ s, summary }: { s: { id: string; name: string; pmid?: string | null; description?: string | null }; summary: { href: string | null; tip: string } }) {
+  const desc = s.description ? descriptionParts(s.description).map((p) => p.text).join("").replace(/\s+/g, " ").trim() : "";
+  const infoTip = desc || s.name + " has no description";
   const pmid = (s.pmid || "").trim();
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   return (
     <span className="studyacts portalacts">
       <Button variant="ghost" size="icon-xs" className={ICON_LINE} data-tip={infoTip} aria-label={"study info for " + s.name}
-        onPointerEnter={() => setWant(true)} onFocus={() => setWant(true)} onClick={(e) => { e.preventDefault(); stop(e); setWant(true); }}><Info /></Button>
+        onClick={(e) => { e.preventDefault(); stop(e); }}><Info /></Button>
       {pmid
         ? <Button asChild variant="ghost" size="icon-xs" className={ICON_LINE}>
             <a href={"https://www.ncbi.nlm.nih.gov/pubmed/" + pmid} target="_blank" rel="noreferrer" data-tip="PubMed" aria-label={"Open " + s.name + " in PubMed"} onClick={stop}><BookOpen /></a>

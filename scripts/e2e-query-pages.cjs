@@ -320,6 +320,32 @@ async function main() {
       JSON.stringify({ cbiolab, tip: (tip || "").slice(0, 60), plain: plain.slice(0, 60), pmid: about.pmid, pubmed, summary }));
   } catch (e) { ok(iconsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
+  // the search in the portal's syntax (QueryParser, StudyListLogic; lib/study-search.ts): the example
+  // queries beside the box, one picked replacing the search; a word matches a study's name, id or
+  // description or its cancer type; a quoted -"phrase" leaves out every study it matches, by its type too
+  const searchName = "the study search: the portal's example queries, a word over name, id, description and cancer type, -\"phrase\" leaving out";
+  try {
+    const all = ((await (await fetch(BASE + "/api/studies")).json()).studies || []);
+    const st = all.find((s) => s.id === STUDY), type = st.cancerType.toLowerCase();
+    const holds = (s, w) => [s.name, s.id, s.description, s.cancerType, s.cancerType ? "All" : ""].some((v) => (v || "").toLowerCase().includes(w));
+    const listed = async () => { await page.waitForTimeout(300); return Number((/([\d,]+) of [\d,]+/.exec(await page.locator("section[aria-label='choose studies']").innerText()) || [])[1]?.replace(/,/g, "")); };
+    const NINE = ["tcga pancancer atlas", "tcga -legacy -pancancer", "tcga or icgc", "msk-impact", "-\"cell line\"", "breast", "esophageal OR stomach", "prostate msk", "serous"];
+    await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    await page.locator(".study-group").first().waitFor({ timeout: 120000 });
+    const placeholder = await page.getByLabel("search studies").getAttribute("placeholder");
+    await page.locator("button.examplequeries").click();
+    const offered = (await page.locator("[role=menuitem]").allInnerTexts()).map((t) => t.trim());
+    await page.getByRole("menuitem", { name: "breast", exact: true }).click();
+    const box = await page.getByLabel("search studies").inputValue();
+    const breast = await listed(), wantBreast = all.filter((s) => holds(s, "breast")).length;
+    await page.getByLabel("search studies").fill("-\"" + st.cancerType + "\"");
+    const without = await listed(), wantWithout = all.filter((s) => !holds(s, type)).length;
+    await page.getByLabel("search studies").fill("");
+    ok(searchName, placeholder === "Search..." && (process.env.EXAMPLE_STUDY_QUERIES || JSON.stringify(offered) === JSON.stringify(NINE)) && box === "breast" &&
+      breast === wantBreast && without === wantWithout && without < all.length,
+      JSON.stringify({ placeholder, offered, box, breast, wantBreast, without, wantWithout, studies: all.length }));
+  } catch (e) { ok(searchName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
   // the query form in the page (QueryContainer): Query By Gene folds the list into "Selected Studies:
   // [Modify] <name> (N total samples)" with the form under it; Modify opens the list again, the
   // selection and the typed genes kept, and the selection stays in the address

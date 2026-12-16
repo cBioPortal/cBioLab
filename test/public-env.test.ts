@@ -49,3 +49,8 @@ test("the default public names include PRIORITY_STUDIES, which the homepage's gr
   assert.ok(DEFAULT_PUBLIC_ENV.includes("PRIORITY_STUDIES"));
   assert.deepEqual(publicEnv({ PRIORITY_STUDIES: "Mine#a,b", CLICKHOUSE_URL: "u" }), { PRIORITY_STUDIES: "Mine#a,b" });
 });
+
+test("the default public names include EXAMPLE_STUDY_QUERIES, which the homepage's study search reads", () => {
+  assert.ok(DEFAULT_PUBLIC_ENV.includes("EXAMPLE_STUDY_QUERIES"));
+  assert.deepEqual(publicEnv({ EXAMPLE_STUDY_QUERIES: "breast\ntcga", CLICKHOUSE_URL: "u" }), { EXAMPLE_STUDY_QUERIES: "breast\ntcga" });
+});

@@ -15,6 +15,7 @@ import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { DataTypeFilter } from "./data-type-filter.tsx";
 import { hasDataTypes, type DataTypeId } from "../../lib/data-type-filter.ts";
 import { groupStudies, priorityGroups } from "../../lib/study-groups.ts";
+import { exampleStudyQueries } from "../../lib/study-search.ts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../_ui/dialog";
 import { cn } from "../../lib/cn";
 
@@ -37,13 +38,14 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   unit?: CountUnit;
   /** cBioPortal's "Data type" filter (data-type-filter.tsx) in place of the data Filters */
   dataTypes?: boolean;
-  /** the rows under the deployment's priority groups and then their cancer types, each with its Select All, every one drawn (lib/study-groups.ts) */
+  /** the rows under the deployment's priority groups and then their cancer types, each with its Select All, every one drawn (lib/study-groups.ts); the search also matches those groups, with the example queries beside it */
   grouped?: boolean;
   className?: string;
 }) {
   const env = usePublicEnv();
   const quick = useMemo(() => parseQuickSelect(env.QUICK_SELECT_BUTTONS), [env.QUICK_SELECT_BUTTONS]);
   const priority = useMemo(() => priorityGroups(env.PRIORITY_STUDIES), [env.PRIORITY_STUDIES]);
+  const examples = useMemo(() => exampleStudyQueries(env.EXAMPLE_STUDY_QUERIES), [env.EXAMPLE_STUDY_QUERIES]);
   const [ownQuery, setOwnQuery] = useState("");
   const [ownCaps, setOwnCaps] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
     for (const s of studies) n.set(s.cancerType || "Other", (n.get(s.cancerType || "Other") || 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [studies]);
-  const hits = filterStudies(studies, q, c).filter((s) => (!type || (s.cancerType || "Other") === type) && hasDataTypes(s, typesTicked));
+  const hits = filterStudies(studies, q, c, grouped ? priority.groups : undefined).filter((s) => (!type || (s.cancerType || "Other") === type) && hasDataTypes(s, typesTicked));
   const union = (ids: string[]) => onChange([...new Set([...selected, ...ids])]);
   const hitIds = new Set(hits.map((h) => h.id));
   const listed = selected.filter((id) => hitIds.has(id)).length;
@@ -89,7 +91,8 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
       </nav>
       <div className="min-w-0">
         <StudySearch query={q} onQuery={onQuery ?? setOwnQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length}
-          filter={dataTypes ? <DataTypeFilter all={studies} shown={hits} checked={typesTicked} onChecked={setTypesTicked} /> : undefined} />
+          filter={dataTypes ? <DataTypeFilter all={studies} shown={hits} checked={typesTicked} onChecked={setTypesTicked} /> : undefined}
+          examples={grouped ? examples : undefined} />
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
           {/* the portal's quick select (lib/quick-select.ts), shown, as there, while no search or filter narrows the list */}
           {quick.error && <span className="text-sm text-destructive">{quick.error}</span>}

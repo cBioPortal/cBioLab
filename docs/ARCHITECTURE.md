@@ -450,7 +450,9 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   on the homepage every row is drawn, under the deployment's priority groups and then a heading per
   cancer type, each with its Select All (`lib/study-groups.ts`), the count opens the selected studies
   alone, and when the queries open cBioPortal a row's icons are the portal's: its description, PubMed
-  and its summary there),
+  and its summary there; every chooser's search reads cBioPortal's syntax — words that must all match,
+  `or`, `-word`, `"phrases"` — over each study's name, id and description, its cancer type and its
+  groups (`lib/study-search.ts`), with the portal's example queries beside it on the homepage),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,
   in the dialog or in place).
 - **WebMCP (`lib/webmcp.ts`)** — every page's tools for the researcher's assistant in the

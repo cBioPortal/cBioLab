@@ -1,5 +1,5 @@
 "use client";
-// The study list's parts — a search over name, id and cancer type with the data filters beside it,
+// The study list's parts — a search in cBioPortal's syntax (lib/study-search.ts) with the data filters beside it,
 // and one row per study under a "select all", or under group headings — that the study chooser (study-chooser.tsx) puts
 // together for every page that asks for studies.
 import { ChevronDown, ListFilter } from "lucide-react";
@@ -11,6 +11,7 @@ import { cn } from "../../lib/cn";
 import type { StudyInfo } from "../lab/use-catalogs.ts";
 import type { CountUnit } from "../../lib/study-selection-stats.ts";
 import { groupCheck, type StudyGroup } from "../../lib/study-groups.ts";
+import { searchStudies } from "../../lib/study-search.ts";
 
 /** the capability filters, each a test on a study row */
 export const STUDY_CAPS: [string, string, (s: StudyInfo) => boolean][] = [
@@ -25,23 +26,42 @@ export const STUDY_CAPS: [string, string, (s: StudyInfo) => boolean][] = [
 /** the most rows drawn; the rest are counted and the search narrows them */
 export const STUDY_ROWS_SHOWN = 200;
 
-export function filterStudies(studies: StudyInfo[], query: string, caps: Set<string>): StudyInfo[] {
-  const q = query.trim().toLowerCase();
-  return studies.filter((s) =>
-    (!q || (s.name + " " + s.id + " " + (s.cancerType || "")).toLowerCase().includes(q)) &&
-    STUDY_CAPS.every(([k, , pred]) => !caps.has(k) || pred(s)));
+/** the studies the search (cBioPortal's syntax: lib/study-search.ts) and the data filters list; `groups`, the priority groups a search also matches */
+export function filterStudies(studies: StudyInfo[], query: string, caps: Set<string>, groups?: { name: string; ids: string[] }[]): StudyInfo[] {
+  return searchStudies(studies, query, groups).filter((s) => STUDY_CAPS.every(([k, , pred]) => !caps.has(k) || pred(s)));
 }
 
+/** what the search box takes, in its tip */
+const SEARCH_TIP = "searches each study's name, id and description, its cancer type and its group: every word must match; \"or\" between alternatives; -word leaves out what matches; \"quoted phrase\" as one";
+
 /** the search box, the data filters (a dropdown beside it, or the caller's `filter` in its place) and the count; `children` are the caller's own controls */
-export function StudySearch({ query, onQuery, caps, onCaps, matches, total, filter, children }: {
+export function StudySearch({ query, onQuery, caps, onCaps, matches, total, filter, examples, children }: {
   query: string; onQuery: (q: string) => void; caps: Set<string>; onCaps: (next: Set<string>) => void;
-  matches: number; total: number; filter?: React.ReactNode; children?: React.ReactNode;
+  matches: number; total: number; filter?: React.ReactNode;
+  /** cBioPortal's example queries, a menu beside the box (its StudySearch); one picked replaces the search, as there */
+  examples?: string[];
+  children?: React.ReactNode;
 }) {
   const toggle = (k: string) => { const n = new Set(caps); if (n.has(k)) n.delete(k); else n.add(k); onCaps(n); };
   return (
     <div className="row g5 center mt-2.5 mb-2.5">
-      <Input placeholder="search name, id, or cancer type…" value={query} onChange={(e) => onQuery(e.target.value)} aria-label="search studies"
-        className="h-8 min-w-64 flex-1 text-md md:text-md" />
+      <span className="flex min-w-64 flex-1">
+        <Input placeholder={examples ? "Search..." : "search name, id, cancer type or description…"} value={query} onChange={(e) => onQuery(e.target.value)} aria-label="search studies"
+          data-tip={SEARCH_TIP} className={cn("h-8 flex-1 text-md md:text-md", examples && "rounded-r-none")} />
+        {examples && <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="examplequeries h-8 rounded-l-none border-l-0 px-2" aria-label="example queries" data-tip="example queries">
+              <ChevronDown className="opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Example queries</DropdownMenuLabel>
+            {examples.length
+              ? examples.map((x) => <DropdownMenuItem key={x} onSelect={() => onQuery(x)}>{x}</DropdownMenuItem>)
+              : <DropdownMenuItem disabled>This deployment offers none</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>}
+      </span>
       {filter ?? <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className={cn("h-8 gap-1.5 font-normal", caps.size > 0 && "border-primary text-accent-foreground")}

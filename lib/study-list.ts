@@ -13,6 +13,8 @@ export type StudyRow = {
   caps: Record<string, boolean>; oncokb: boolean;
   /** its PubMed ids as the study records them (comma-separated), for the study list's PubMed link; none when it records none */
   pmid?: string | null;
+  /** its description as the study records it (HTML), which the query page's search reads and its ⓘ shows */
+  description?: string | null;
   /** its count for each of the query page's data types (lib/data-type-filter.ts); a peer's may lack it */
   dataTypes?: Partial<Record<DataTypeId, number>>;
   /** which instance holds it — federation-aware catalog */
@@ -32,7 +34,7 @@ export async function studiesFor(conn: ChConn): Promise<StudyRow[]> {
     .then((x) => new Set(x.data.map((r) => r.id)), () => new Set<string>());
 
   const r = await q(
-    "SELECT sd.cancer_study_identifier AS id, any(cs.name) AS name, any(cs.type_of_cancer_id) AS toc, any(cs.pmid) AS pmid,\n" +
+    "SELECT sd.cancer_study_identifier AS id, any(cs.name) AS name, any(cs.type_of_cancer_id) AS toc, any(cs.pmid) AS pmid, any(cs.description) AS description,\n" +
     "       uniqExact(sd.patient_unique_id) AS patients, uniqExact(sd.sample_unique_id) AS samples\n" +
     "FROM " + db + ".sample_derived sd\n" +
     "JOIN " + db + ".cancer_study cs ON cs.cancer_study_identifier = sd.cancer_study_identifier\n" +
@@ -70,7 +72,7 @@ export async function studiesFor(conn: ChConn): Promise<StudyRow[]> {
   return r.data.filter((x) => !isRestrictedStudy(x.id, x.name)).map((x): StudyRow => {
     const types = gpMap.get(x.id) || new Set<string>();
     return {
-      id: x.id, name: x.name, pmid: x.pmid ? String(x.pmid) : null,
+      id: x.id, name: x.name, pmid: x.pmid ? String(x.pmid) : null, description: x.description ? String(x.description) : null,
       cancerType: tocMap.get(x.toc) || x.toc,
       patients: Number(x.patients), samples: Number(x.samples),
       timelinePatients: evMap.get(x.id) || 0,
