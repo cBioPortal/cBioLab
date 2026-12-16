@@ -4,6 +4,8 @@ import type { GuardCommands, Mutant } from "../types.ts";
 export const guards: GuardCommands = {
   // whole analyses, on a stand-in database
   "aggregate-only-views": ["node", "--test", "test/aggregate-only-views.test.ts"],
+  // a granted reader beside everyone else
+  "study-access": ["node", "--test", "test/study-access.test.ts"],
 };
 
 export const mutants: Mutant[] = [
@@ -37,4 +39,19 @@ export const mutants: Mutant[] = [
   { id: "aggregate-only-download-raw", layer: "statistics", guard: "aggregate-only-views", file: "lib/method-data.ts",
     effect: "A view's data file holds the small counts the view withheld, or runs a query it was refused.",
     find: "const held = isAggregateOnly(study, conn.db);", replace: "const held = false;" },
+  { id: "study-access-every-study", layer: "cohorts", guard: "study-access", file: "lib/study-access.ts",
+    effect: "A reader granted one study reads every aggregate-only study's patients.",
+    find: "open()?.has(study) ?? false", replace: "!!open()?.size" },
+  { id: "study-access-cached", layer: "statistics", guard: "study-access", file: "lib/next-cache.ts",
+    effect: "A granted reader's patient-level answer is kept and served to everyone.",
+    find: "if (hasGrants()) return direct();", replace: "" },
+  { id: "study-access-disabled-user", layer: "cohorts", guard: "study-access", file: "lib/study-access-store.ts",
+    effect: "A disabled user keeps a study's patients until their session expires.",
+    find: " and u.disabled_at is null", replace: "" },
+  { id: "study-access-identifiers", layer: "cohorts", guard: "study-access", file: "lib/aggregate-only.ts",
+    effect: "A grant on one study of a held database shows the other studies' identifier attributes.",
+    find: "if (!all && !studies.length) return null;", replace: "if (open.length || (!all && !studies.length)) return null;" },
+  { id: "study-access-assistant", layer: "cohorts", guard: "study-access", file: "lib/agent-access.ts",
+    effect: "A page's assistant reads a study open to its reader by a grant.",
+    find: "refuse(namedIn([page(ids), args], ids));", replace: "" },
 ];

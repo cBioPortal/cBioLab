@@ -13,6 +13,7 @@
 import { connections } from "./ch.ts";
 import { sq } from "./compiler.ts";
 import { setting } from "./settings.ts";
+import { grantedHere, isGranted } from "./study-access.ts";
 import type { ChRow } from "./types.ts";
 
 const listed = (name: string): string[] => (setting(name) || "").split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
@@ -31,7 +32,8 @@ const wholeDatabase = (db: string): boolean => {
   const ids = aggregateOnlyInstances();
   return ids.length > 0 && connections().some((c) => c.db === db && ids.includes(c.id));
 };
-export const isAggregateOnly = (study: string, db: string): boolean => aggregateOnlyStudies().includes(study) || wholeDatabase(db);
+/** Held to aggregates for this request's reader: by the settings, unless a group of theirs was granted the study (lib/study-access.ts). */
+export const isAggregateOnly = (study: string, db: string): boolean => !isGranted(study) && (aggregateOnlyStudies().includes(study) || wholeDatabase(db));
 
 /** true for a count that is neither nobody nor enough patients to report */
 export const isSmall = (n: unknown, min = minCount()): boolean => Number(n) > 0 && Number(n) < min;
@@ -67,10 +69,10 @@ export function assertStatementAllowed(sql: string, study: string): void {
  * null when no study of `db` is aggregate-only. `inStudies` states which rows are these studies'.
  */
 export function identifierRowsOut(db: string, nameColumn: string, inStudies: (list: string) => string): string | null {
-  const studies = aggregateOnlyStudies(), all = wholeDatabase(db);
+  const open = grantedHere(), all = wholeDatabase(db), studies = aggregateOnlyStudies().filter((s) => !open.includes(s));
   if (!all && !studies.length) return null;
   return "NOT (match(" + nameColumn + ", " + sq("(?i)" + IDENTIFIER) + ") AND upper(" + nameColumn + ") NOT IN (" + NOT_IDENTIFIERS.map(sq).join(", ") + ")" +
-    (all ? "" : " AND " + inStudies(studies.map(sq).join(", "))) + ")";
+    (all ? (open.length ? " AND NOT (" + inStudies(open.map(sq).join(", ")) + ")" : "") : " AND " + inStudies(studies.map(sq).join(", "))) + ")";
 }
 
 // ---- the minimum cohort ------------------------------------------------------

@@ -493,6 +493,8 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
     those settings through `setting(name)`, never `process.env`. `cacheVersion()` (data version plus
     the settings' fingerprint, which includes the last clear) is every cached entry's key argument —
     cohort locks keep `dataVersion()` alone. Database addresses and credentials are never editable.
+    The same page grants aggregate-only studies to groups (`lib/study-access-store.ts`); an answer
+    under a grant skips this cache.
   - **`RESULT_CACHE=off` turns it off.** `throughCache` then runs the direct call on every request,
     so a server answers everything cold — for measuring what a first reader waits for. Without a
     cache handler configured (anywhere but Vercel), the cache is the Node process's own LRU

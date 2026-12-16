@@ -13,12 +13,15 @@ export function ExploreBar({ ctx }: { ctx: ExploreCtx }) {
   const { addMode, applyOrSay, clearDraft, confirmSave, exMsg, exStudies, explore, exploreBusy, openSaveDialog, parseDraft, removeDraftClause, saveDraftAsFeature, confirmSaveFeature, saving, setSaving, savingFeature, setSavingFeature, showClauseData } = ctx;
   const withheld = explore?.withheld != null && <p className="note flush mt-1.5" data-withheld>
     {(exStudies.length === 1 ? "This study answers" : "A selected study answers") + " with aggregates only: a group of fewer than " + explore.withheld + " is not shown, and a selection that small is refused."}</p>;
+  const granted = exStudies.filter((id) => ctx.studies.find((s) => s.id === id)?.access?.granted);
+  const open = granted.length > 0 && <p className="note flush mt-1.5" data-granted>
+    {"You see the patients of " + granted.join(", ") + " through your group's access. Others opening your link see aggregates only, and the page's assistants cannot read " + (granted.length === 1 ? "it." : "them.")}</p>;
   return <>
     {(() => {
       const d = parseDraft();
       const clauses = d && Array.isArray(d.all) ? d.all.length : 0;
       // with no filters there is no bar, but a chart menu's refusal ("Could not compare: …") and what is withheld still show
-      if (!clauses) return <>{exMsg && !addMode ? <p className="note exmsg">{exMsg}</p> : null}{withheld}</>;
+      if (!clauses) return <>{exMsg && !addMode ? <p className="note exmsg">{exMsg}</p> : null}{withheld}{open}</>;
       const ready = exStudies.length > 0;
       return (
         <div className="card exbar">
@@ -63,6 +66,7 @@ export function ExploreBar({ ctx }: { ctx: ExploreCtx }) {
           </div>
           {exMsg && <p className="note flush mt-1.5">{exMsg}</p>}
           {withheld}
+          {open}
           {!!explore?.unknownAttributes?.length && <p className="error flush mt-1.5" data-unknown-attrs>
             {explore.unknownAttributes.map((a) => "The clinical attribute " + a + " is not available for " + (exStudies.length === 1 ? "this study" : "these studies")).join(". ")}
             {" — a filter on it selects nobody; remove its pill."}</p>}
