@@ -429,41 +429,18 @@ export function parseCaseIds(text: string, studies: string[], level: "sample" | 
   return { ids: [...new Set(ids)] };
 }
 
-/** how many unmatched ids the error shows */
-const UNMATCHED_SHOWN = 20;
-
 /**
  * The portal's error for ids of a user-defined case list that name no case (QueryStore
- * invokeCustomCaseSetLater): the first few, as "study:id" — the id alone when one study is queried,
+ * invokeCustomCaseSetLater): the examples the id-set store returns, as "study:id" — the id alone when one study is queried,
  * "(study, id)" when several are — and how many more.
  */
 export function unmatchedCaseIdsError(examples: string[], unmatched: number, studies: string[], level: "sample" | "patient"): string {
-  const shown = examples.slice(0, UNMATCHED_SHOWN).map((x) => (studies.length === 1 ? x.replace(studies[0] + ":", "") : "(" + x.split(":").join(", ") + ")"));
+  const shown = examples.map((x) => (studies.length === 1 ? x.replace(studies[0] + ":", "") : "(" + x.split(":").join(", ") + ")"));
   const more = unmatched > shown.length ? " and " + (unmatched - shown.length) + " more" : "";
   const s = unmatched > 1 ? "s" : "";
   return studies.length === 1
     ? "Invalid " + level + s + " for the selected cancer study: " + shown.join(", ") + more
     : "Invalid (study, " + level + ") pair" + s + ": " + shown.join(", ") + more;
-}
-
-/** one typed id's cases, as the case-id resolver (lib/custom-data-server.ts resolveCaseIds) answers: a sample, or a patient and its samples */
-export interface CaseIdMatch { study: string; patient: string; sample?: string; samples?: string[] }
-
-/**
- * A user-defined case list as the portal's Results link names it: every sample the typed ids name,
- * as "study:sample" in the order typed — a patient's every sample, as the portal's query page
- * resolves patient ids before it submits (QueryStore asyncCustomCaseSet; its link always holds
- * sample ids) — or the portal's error. `ids` are parseCaseIds's, `r.matches[i]` the cases of ids[i].
- */
-export function legacyCaseIds(ids: string[], r: { matches: CaseIdMatch[][]; unmatched: number; refused: { study: string; reason: string }[] },
-  studies: string[], level: "sample" | "patient"): { caseIds: string[] } | { error: string } {
-  if (r.refused.length) return { error: "Error in custom case set: " + r.refused.map((x) => x.study + " — " + x.reason).join("; ") };
-  if (r.unmatched) return { error: unmatchedCaseIdsError(ids.filter((_, i) => !r.matches[i]?.length), r.unmatched, studies, level) };
-  const out = new Set<string>();
-  for (const hits of r.matches)
-    for (const h of hits)
-      for (const sample of level === "sample" ? (h.sample ? [h.sample] : []) : h.samples || []) out.add(h.study + ":" + sample);
-  return out.size ? { caseIds: [...out] } : { error: "Please enter at least one ID in your custom case set." };
 }
 
 // ---- the link --------------------------------------------------------------------------------
@@ -582,17 +559,14 @@ export function chosenQuery(o: QueryOptions | null, data: (QueryOptionsData & { 
  * The options as cBioPortal's own Results link says them (currentQueryParams): profileFilter — the
  * chosen profiles' ids, plus, for one study, the first profile of each kind the query names
  * explicitly, as the portal adds them; several studies' every profile of a chosen kind, which the
- * portal resolves per study — the thresholds, and case_set_id. A user-defined list goes out as the
- * portal's case_set_id -1 with its samples in case_ids ("study:sample", joined by "+"), given as
- * `caseIds` (legacyCaseIds); without them it is stored on this deployment, which the portal cannot
- * read: refused, with the reason.
+ * portal resolves per study — the thresholds, and case_set_id. A user-defined list is stored on this
+ * deployment, which the portal cannot read: refused, with the reason.
  */
-export function legacyQueryParams(o: QueryOptions | null, data: QueryOptionsData | null, studies: string[], typed: string[], caseIds?: string[]): { params: [string, string][] } | { why: string } | null {
+export function legacyQueryParams(o: QueryOptions | null, data: QueryOptionsData | null, studies: string[], typed: string[]): { params: [string, string][] } | { why: string } | null {
   if (!o) return null;
   if (!data) return { why: "waiting for the studies' profiles and case sets, which this page's link names" };
   const full = completeOptions(o, data.profiles, studies);
-  const custom = full.caseSet === CUSTOM_CASE_SET;
-  if (custom && !caseIds?.length) return { why: "this page's user-defined case list is stored on this deployment, and cBioPortal's Results link cannot name it" };
+  if (full.caseSet === CUSTOM_CASE_SET) return { why: "this page's user-defined case list is stored on this deployment, and cBioPortal's Results link cannot name it" };
   const groups = selectableProfiles(data.profiles);
   const ids = new Set<string>();
   for (const k of PROFILE_KINDS) {
@@ -603,7 +577,6 @@ export function legacyQueryParams(o: QueryOptions | null, data: QueryOptionsData
     else if (studies.length === 1 && g && kindsInQuery(typed).has(k.key)) ids.add(g.profiles[0].profile);
   }
   const params: [string, string][] = [["profileFilter", [...ids].join(",")], ["case_set_id", full.caseSet]];
-  if (custom) params.push(["case_ids", caseIds!.join("+")]);
   if (full.profiles.mrna) params.push(["Z_SCORE_THRESHOLD", full.z]);
   if (full.profiles.prot) params.push(["RPPA_SCORE_THRESHOLD", full.rppaZ]);
   return { params };

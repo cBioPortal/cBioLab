@@ -1,9 +1,9 @@
-// The homepage: choosing studies, its loading state, a study row's query icon.
+// The homepage: choosing studies, its loading state, a study row's icons.
 async function homepage({ browser, ok, BASE }) {
   // The homepage, as cBioPortal's: choose studies (cancer types, data types, select all), then explore
   // them or query them by gene in the page — the list folds into "Selected Studies: … [Modify]" with
-  // the form under it, whose Submit opens the Results page; a row's icons act on that study alone (its
-  // query icon in a dialog). On the Results page, "Modify query" opens the flow in a dialog at the
+  // the form under it, whose Submit opens the Results page; a row's icons are the portal's (its summary
+  // opens that study alone in Explore). On the Results page, "Modify query" opens the flow in a dialog at the
   // form, without Explore, starting from the page's genes, and the pencil by the genes opens that query directly.
   {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
@@ -40,14 +40,13 @@ async function homepage({ browser, ok, BASE }) {
       await page.getByRole("checkbox", { name: /^Select all/ }).click();
       const picked = await page.locator("label.study-row.sel").count();
       const explore = await page.locator("a", { hasText: "Explore Selected Studies" }).getAttribute("href");
-      // a row's icon asks for that study alone, and does not tick it
+      // a row's icons are the portal's: the pie opens that study alone in Explore, and its info icon does not tick it
       await page.getByLabel("search studies").fill("brca_tcga");
-      await page.getByRole("button", { name: "query genes in brca_tcga", exact: true }).click();
-      const dlg = page.locator("[role=dialog].gene-query-dialog");
-      const rowTitle = await dlg.getByRole("heading").first().innerText();
+      const row = page.locator(".study-row", { hasText: "Firehose Legacy" }).first();
+      const rowSummary = await row.locator("a[aria-label^='study summary of']").getAttribute("href");
+      await row.locator("button[aria-label^='study info for']").click();
       const rowTicked = await page.locator("label.study-row.sel", { hasText: "Firehose Legacy" }).count();
-      await page.keyboard.press("Escape");
-      await dlg.waitFor({ state: "detached" });
+      const dlg = page.locator("[role=dialog].gene-query-dialog");
       await query.click();
       const form = page.locator(".gene-query-form");
       const title = (await page.locator(".selected-studies").innerText()).replace(/\s+/g, " ");
@@ -67,10 +66,10 @@ async function homepage({ browser, ok, BASE }) {
       const pencilGenes = await dlg.locator("textarea").inputValue(), pencilTitle = await dlg.getByRole("heading").first().innerText();
       ok(name, res.status() === 200 && landed === "/" &&
         empty.disabled && /select at least one study/.test(empty.why || "") && byType < all && byData < all && byData === rnaStudies && picked >= 1 &&
-        /^\/lab\?tab=explore&study=/.test(explore || "") && /^Query Breast/.test(rowTitle) && rowTicked === 0 &&
+        /^\/lab\?tab=explore&study=/.test(explore || "") && rowSummary === "/lab?tab=explore&study=brca_tcga" && rowTicked === 0 &&
         /^Selected Studies: Modify Colorectal .*\(\d+ total samples\)$/.test(title.trim()) && q.get("study") === "coadread_tcga_pub" && q.get("genes") === "KRAS: MUT\nBRAF" && again === "KRAS: MUT\nBRAF" &&
         modifyExplore === 0 && pencilGenes === "KRAS: MUT\nBRAF" && pencilTitle === "Edit genes",
-        JSON.stringify({ status: res.status(), landed, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowTitle, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
+        JSON.stringify({ status: res.status(), landed, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowSummary, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
     } catch (e) {
       ok(name, false, String(e.message).split("\n")[0].slice(0, 200));
     }

@@ -10,7 +10,7 @@ export const mutants: Mutant[] = [
     effect: "A query with GAIN (which cBioPortal reads) is called invalid OQL, so its symbols are never checked and the reader is sent to look for a syntax error that is not there.",
     find: "check.entries.findIndex((e) => e.error && !isRefusedOql(e.error))", replace: "check.entries.findIndex((e) => e.error)" },
   { id: "gene-validation-alias-accepted", layer: "cohorts", guard: "unit", file: "lib/gene-validation.ts",
-    effect: "An alias (P53) passes as a valid symbol, so the query goes to cBioPortal with a symbol its own query page would have stopped.",
+    effect: "An alias (P53) passes as a valid symbol, so Submit goes on with a symbol cBioPortal's own query page would have stopped.",
     find: "    else if (c?.status === \"alias\") suggestions.push", replace: "    else if (c?.status === \"alias-never\") suggestions.push" },
   { id: "gene-validation-remove-leaves-oql", layer: "cohorts", guard: "unit", file: "lib/gene-validation.ts",
     effect: "Removing a symbol not found leaves its alterations behind (\"FOO: MUT\" becomes \": MUT\"), so the query no longer parses.",
