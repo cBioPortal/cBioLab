@@ -489,7 +489,8 @@ async function main() {
     if (other) {
       await page.locator("button.modifystudies").click();
       await page.getByLabel("search studies").fill(other);
-      await page.locator("label.study-row:not(.study-group):not(.study-head)").filter({ hasText: other }).first().locator("button[role=checkbox]").click();
+      // a row shows its study's name; its id is in the row's tip, "<name> (<id>)"
+      await page.locator(`label.study-row:not(.study-group):not(.study-head)[data-tip$="(${other})"]`).first().locator("[role=checkbox]").click();
       await page.getByLabel("search studies").fill("");
       four.caseSet = await caseSet();
     }
