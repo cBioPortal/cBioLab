@@ -143,7 +143,8 @@ async function links({ browser, ok, BASE, LOGIN, signIn }) {
       await p.goto(BASE + "/portal/comparison?doc=" + encodeUrlJson(doc), { waitUntil: "domcontentloaded" });
       await p.getByText("Male held").first().waitFor({ timeout: 120000 });
       steps.drawn = true;
-      steps.copy = (await p.locator("header [data-copy-link]").count()) === 1;
+      // the header reads the labs choice once it is in the browser, so its Copy link comes a moment after the page
+      steps.copy = await p.locator("header [data-copy-link]").waitFor({ timeout: 30000 }).then(async () => (await p.locator("header [data-copy-link]").count()) === 1, () => false);
       // opening the page writes nothing; switching its tab writes its URL, which is past the limit
       const tabs = p.locator("[role=tablist]").first().locator("[role=tab]");
       await tabs.nth(1).click();
