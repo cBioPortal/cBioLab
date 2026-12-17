@@ -70,7 +70,10 @@ export async function runHotspots(view: DocView, c: ViewRun): Promise<ViewResult
   const withheld = hotspots.reduce((n, h) => n + h.withheld, 0);
   const observed = hotspots.filter((h) => h.lengthSource === "observed").map((h) => h.gene);
   const annotated = reports.every((r) => r.annotated);
-  const noGermline = studies.filter((_, i) => reports[i].germlineCohortSamples === undefined);
+  // an aggregate-only study applies its own minimum, whatever floor the view names
+  const raised = studies.filter((st, i) => resolvers[st].instance.mode === "aggregate-only" && (resolvers[st].instance.id !== "peer" || reports[i].minCount > minCount));
+  const floor = Math.max(1, ...reports.map((r) => r.minCount));
+  const noGermline = studies.filter((st, i) => reports[i].germlineCohortSamples === undefined && !raised.includes(st));
   // the figure and the text apply the selection (lib/view-svg.ts lollipopSummaryText says what it hides);
   // `hotspots` stays whole, so the app re-filters it without a re-run
   const hr: ViewResult = { kind: "hotspots", cohorts: [cn], hotspots, studies, ...(annotated ? {} : { annotated: false }), ...(grch38 ? { grch38 } : {}), ...(hide.length ? { hide } : {}), ...(codons ? { codons } : {}), ...(yMax ? { yMax } : {}),
@@ -95,7 +98,9 @@ export async function runHotspots(view: DocView, c: ViewRun): Promise<ViewResult
       (unpositioned ? " " + f(unpositioned) + " mutation" + (unpositioned === 1 ? " has" : "s have") + " no protein position (or one past the protein) and " +
         (unpositioned === 1 ? "is" : "are") + " not drawn; the portal drops these without saying so." : "") +
       (observed.length ? " Genome Nexus could not be reached for " + observed.join(", ") + ", so the axis runs to the highest codon seen and no domains are drawn." : "") +
-      (minCount > 1
+      (raised.length ? " " + raised.join(", ") + (raised.length === 1 ? " is" : " are") + " aggregate-only, so a change fewer than " + floor + " patients carry is withheld" +
+          (withheld ? " (" + f(withheld) + " mutation" + (withheld === 1 ? "" : "s") + " not drawn)" : "") + ", with the next rarest codon where the rest would give it away, and a codon's rarer types are counted as its commonest. A germline frequency too few samples make up is not shown." : "") +
+      (raised.length === studies.length ? "" : minCount > 1
         ? " A suppression floor of " + minCount + " patients per change was applied BY EACH SITE before returning anything" +
           (withheld ? ", withholding " + f(withheld) + " mutation" + (withheld === 1 ? "" : "s") : "") + "."
         : " NOTE: with no suppression floor set (minCount), a change carried by a single patient is reported —" +

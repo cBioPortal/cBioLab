@@ -9,6 +9,7 @@ import { parseBody, NotebookRequest } from "../../../../lib/api-schemas.ts";
 import type { AnalysisDoc } from "../../../../lib/types.ts";
 import { cachedAnalysis } from "../../../../lib/next-cache.ts";
 import { withRequestCustomData } from "../../../../lib/custom-data-server.ts";
+import { withReaderAccess } from "../../../../lib/study-access-store.ts";
 import { ExportRefused, methodFiles } from "../../../../lib/method-data.ts";
 import { methodNotebook } from "../../../../lib/method-notebook.ts";
 
@@ -19,7 +20,7 @@ const slug = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$
 export async function POST(req: Request) {
   try {
     const { customData, customRefs, notebookView, ...doc } = parseBody(NotebookRequest, await req.json());
-    const nb = await withRequestCustomData(customData, async () => {
+    const nb = await withReaderAccess(req, doc, () => withRequestCustomData(customData, async () => {
       const result = await cachedAnalysis(doc as unknown as AnalysisDoc, { oncoprint: "spec" });
       const view = result.views[notebookView.index];
       if (!view || view.kind !== notebookView.kind)
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
         view, method: view.method, files, missing, doc, viewIndex: notebookView.index,
         origin: process.env.APP_BASE_URL || new URL(req.url).origin,
       });
-    }, { refs: customRefs, req, uses: doc });
+    }, { refs: customRefs, req, uses: doc }));
     const name = slug(notebookView.kind + "-" + String((doc as { study?: string }).study || "")) + ".ipynb";
     return new Response(JSON.stringify(nb), {
       headers: { "Content-Type": "application/x-ipynb+json; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"` },

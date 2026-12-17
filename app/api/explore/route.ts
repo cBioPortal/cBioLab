@@ -5,12 +5,14 @@ import { studyRouting, carriesPatientIds, instanceForStudy } from "../../../lib/
 import { peerForStudy, remoteFacets } from "../../../lib/federation-remote.ts";
 import { TREATMENT_EVENT } from "../../../lib/treatment-tables.ts";
 import { mergeExplore } from "../../../lib/explore.ts";
+import { assertExploredAlone, withholdExplore } from "../../../lib/explore-withhold.ts";
 import { PRIMARY, withChContext, ensureChContext, withoutFailedQueries } from "../../../lib/ch.ts";
 import { pack, throughCache, cacheVersion, resultEntry } from "../../../lib/next-cache.ts";
 import { studyProfilesMany, resolveStudy } from "../../../lib/analysis.ts";
 import { oncokbPin, studiesWithoutDrivers } from "../../../lib/annotation.ts";
 import type { ProfileInfo } from "../../../lib/profile-catalog.ts";
 import { withRequestCustomData } from "../../../lib/custom-data-server.ts";
+import { withReaderAccess } from "../../../lib/study-access-store.ts";
 import { assertCustomDataPresent } from "../../../lib/custom-data.ts";
 import { idSetRefsIn } from "../../../lib/id-sets.ts";
 import type { DerivedRequest } from "../../../lib/types.ts";
@@ -28,10 +30,12 @@ export async function POST(req: Request) {
 async function handle(req: Request) {
   try {
     const { customData, customRefs, ...body } = parseBody(ExploreRequest, await req.json());
-    // facets over uploaded data or a stored id set are their reader's alone: answered directly, never cached
-    if ((Array.isArray(customData) && customData.length) || (Array.isArray(customRefs) && customRefs.length) || idSetRefsIn(body.draft).length)
-      return Response.json(await withRequestCustomData(customData, () => ensureChContext(() => exploreFor(body)), { refs: customRefs, req, uses: body.draft }));
-    return Response.json(await throughCache(async () => exploreEntry(body, await cacheVersion()), () => ensureChContext(() => exploreFor(body))));
+    return await withReaderAccess(req, body, async () => {
+      // facets over uploaded data or a stored id set are their reader's alone: answered directly, never cached
+      if ((Array.isArray(customData) && customData.length) || (Array.isArray(customRefs) && customRefs.length) || idSetRefsIn(body.draft).length)
+        return Response.json(await withRequestCustomData(customData, () => ensureChContext(() => exploreFor(body)), { refs: customRefs, req, uses: body.draft }));
+      return Response.json(await throughCache(async () => exploreEntry(body, await cacheVersion()), () => ensureChContext(() => exploreFor(body))));
+    });
   } catch (e) {
     // The reader superseded this request: not a failure, and there is nobody left to tell.
     if ((e as { name?: string })?.name === "AbortError" || req.signal.aborted)
@@ -64,6 +68,8 @@ async function exploreFor(body: any) {
     throw new Error("Explore cannot reach " + unreachable.join(", ") +
       " — no local connection and no federation peer configured for it. Deselect it to continue.");
   const connByStudy = new Map(studies.map((s) => [s, routing.get(s) || PRIMARY]));
+  // a peer's study is in no database of ours, whatever connByStudy falls back to
+  assertExploredAlone(studies.map((s) => ({ study: s, db: peers.has(s) ? "" : connByStudy.get(s)!.db })));
   // An explicit patient list must not be compiled into SQL for an instance that
   // is not entitled to patient-level data — the ids would cross the boundary
   // inside the query text (and, being study-scoped, could never match there).
@@ -156,5 +162,6 @@ async function exploreFor(body: any) {
     oncokbPin: pin, profilesByStudy, connByStudy, catalog: profileCatalog });
   const assayFreqTables = freq.tables;
   const result = remoteParts.length ? mergeExplore([localResult, ...remoteParts]) : localResult;
-  return { ...result, profileCatalog, ...(assayFacets ? { assayFacets } : {}), ...(assayFreqTables.length ? { assayFreqTables } : {}), ...(freq.notShown.length ? { assayFreqTablesNotShown: freq.notShown } : {}), ...mt, ...vt, ...tx(treatments) };
+  const answer = { ...result, profileCatalog, ...(assayFacets ? { assayFacets } : {}), ...(assayFreqTables.length ? { assayFreqTables } : {}), ...(freq.notShown.length ? { assayFreqTablesNotShown: freq.notShown } : {}), ...mt, ...vt, ...tx(treatments) };
+  return withholdExplore(answer, local.map((s) => ({ study: s, db: (connByStudy.get(s) || PRIMARY).db })));
 }

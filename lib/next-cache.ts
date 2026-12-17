@@ -43,6 +43,7 @@ import { runAnalysis } from "./analysis.ts";
 import { buildContract } from "./oncoprint.ts";
 import { hasCustomData } from "./custom-data.ts";
 import { hasIdSets } from "./id-sets.ts";
+import { hasGrants } from "./study-access.ts";
 import { riskFitDirect, type RiskFit, type RiskFitArgs } from "./views/riskmodel/run.ts";
 import type { AnalysisDoc, AnalysisResult, Contract } from "./types.ts";
 import type { OncoprintSpec } from "./views/oncoprint/types.ts";
@@ -63,6 +64,8 @@ function unpack<T>(s: string): T {
 export async function throughCache<T>(read: () => Promise<string>, direct: () => Promise<T>): Promise<T> {
   // RESULT_CACHE=off answers every request directly, for measuring the uncached path
   if (process.env.RESULT_CACHE === "off") return direct();
+  // an answer under a reader's own access is neither kept for others nor read from what they were given
+  if (hasGrants()) return direct();
   let packed: string;
   try { packed = await read(); } catch { return direct(); }
   try { return unpack<T>(packed); } catch { return direct(); }

@@ -5,6 +5,9 @@
 import { useEffect, useState } from "react";
 import { exposeTools, type AgentTool } from "../../lib/webmcp.ts";
 import { REPRODUCTIONS } from "../../lib/reproductions.ts";
+import { readersGrants, withoutGrantedStudies } from "../../lib/agent-access.ts";
+import { namesAStudy } from "../../lib/study-access-names.ts";
+import { api } from "../lab/api.ts";
 import { encodeSpec } from "../../lib/lab-links.ts";
 import { encodeUrlJson } from "../../lib/url-json.ts";
 import { AgentToolsMenu } from "./AgentToolsMenu.tsx";
@@ -69,7 +72,8 @@ function toolsFor(kind: Kind, spec: unknown): { tools: AgentTool[]; rows: [strin
       api: { list: (query?: string, has?: string[]) => tools[0].run({ query, has }), explore: (id: string) => tools[1].run({ id }) } };
   }
   if (kind === "provenance" || kind === "oncoprint-lab") {
-    const tools: AgentTool[] = [
+    // the page's text holds what the figure drew; a spec naming no study draws the default one, which may be any
+    const tools: AgentTool[] = withoutGrantedStudies([
       { name: "oncoprint_get_spec", description: "The OncoprintSpec this page draws: studies, genes, clinical tracks, grouping.",
         inputSchema: { type: "object", properties: {} },
         run: async () => spec ?? "this page has no spec" },
@@ -81,7 +85,7 @@ function toolsFor(kind: Kind, spec: unknown): { tools: AgentTool[]; rows: [strin
       { name: "oncoprint_open_spec", description: "Draw a different oncoprint: opens the oncoprint lab with this spec (the link is the figure).",
         inputSchema: { type: "object", required: ["spec"], properties: { spec: { type: "object" } } },
         run: async ({ spec: s }) => { setTimeout(() => location.assign("/oncoprint-lab?spec=" + encodeSpec(s)), 300); return "Opening the oncoprint lab with that spec."; } }
-    ];
+    ], () => readersGrants(api.studies), (ids) => namesAStudy(spec) ? spec : ids);
     return { tools, intro: kind === "provenance"
         ? "Your AI assistant can read this oncoprint's spec and every query behind it, or open it in the oncoprint lab."
         : "Your AI assistant can read this oncoprint's spec, and draw another by opening a new one.",

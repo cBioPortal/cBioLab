@@ -17,6 +17,8 @@ export interface StudyAccess {
   remote: boolean;
   /** the patient-level kinds of data a remote peer shares with this app (lib/disclosure.ts) */
   shares: string[];
+  /** aggregate-only to everyone else: this reader has its patients through a group's grant (lib/study-access-store.ts) */
+  granted?: true;
 }
 
 /** What a view kind needs of every study it draws (its descriptor says); a kind without a need needs only counts. */

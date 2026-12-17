@@ -6,13 +6,14 @@ import { parseBody, AnalysisRequest } from "../../../../lib/api-schemas.ts";
 import type { AnalysisDoc } from "../../../../lib/types.ts";
 import { cachedAnalysis } from "../../../../lib/next-cache.ts";
 import { withRequestCustomData } from "../../../../lib/custom-data-server.ts";
+import { withReaderAccess } from "../../../../lib/study-access-store.ts";
 
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
   try {
     const { customData, customRefs, ...doc } = parseBody(AnalysisRequest, await req.json());
-    const result = await withRequestCustomData(customData, () => cachedAnalysis(doc as unknown as AnalysisDoc, { oncoprint: "spec" }), { refs: customRefs, req, uses: doc });
+    const result = await withReaderAccess(req, doc, () => withRequestCustomData(customData, () => cachedAnalysis(doc as unknown as AnalysisDoc, { oncoprint: "spec" }), { refs: customRefs, req, uses: doc }));
     const view = result.views[0];
     if (!view || view.error) return Response.json({ error: view ? view.error : "the document has no view" }, { status: 422 });
     return Response.json({ python: view.method?.python ?? null });

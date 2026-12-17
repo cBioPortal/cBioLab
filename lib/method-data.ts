@@ -11,7 +11,9 @@
 // aggregates only (docs/DATA-BOUNDARY.md), so there are no rows to export and none to rebuild.
 import { chQuery, PRIMARY } from "./ch.ts";
 import { studyRouting } from "./federation.ts";
-import type { ViewResult } from "./types.ts";
+import { assertWithheld, isAggregateOnly, withholdRows } from "./aggregate-only.ts";
+import { enrichmentTally, type EnrichmentAnswer } from "./views/enrichment/tally.ts";
+import type { ChRow, ViewResult } from "./types.ts";
 
 /** Most rows one recorded query may return to be exported. */
 export const MAX_QUERY_ROWS = 1_000_000;
@@ -26,7 +28,7 @@ export class ExportRefused extends Error {
 
 type Row = Record<string, unknown>;
 export type MethodFiles = Record<string, string>;
-type Run = (study: string, sql: string) => Promise<Row[]>;
+type Run = (study: string, sql: string, label: string) => Promise<Row[]>;
 
 const csvField = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\r\n]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s; };
 const toCsv = (rows: Row[], cols: string[]) => [cols.join(","), ...rows.map((r) => cols.map((c) => csvField(r[c])).join(","))].join("\n") + "\n";
@@ -42,12 +44,15 @@ export function hasRemoteRows(v: Pick<ViewResult, "queries" | "participation">):
 }
 
 /** Runs a recorded query on the instance that owns its study, capped at MAX_QUERY_ROWS rows. */
-const runRecorded: Run = async (study, sql) => {
+const runRecorded: Run = async (study, sql, label) => {
   const conn = (await studyRouting()).get(study) || PRIMARY;
+  const held = isAggregateOnly(study, conn.db);
+  if (held) assertWithheld(label, study);
   const rows = (await chQuery("SELECT * FROM (\n" + sql + "\n) LIMIT " + (MAX_QUERY_ROWS + 1), conn)).data as Row[];
   if (rows.length > MAX_QUERY_ROWS)
     throw new ExportRefused("a query for this view returns more than " + MAX_QUERY_ROWS.toLocaleString() + " rows; narrow the cohort to export its rows", 413);
-  return rows;
+  // an aggregate-only study gives the file what it gave the view
+  return held ? withholdRows(label, rows as ChRow[], study) : rows;
 };
 
 /**
@@ -80,51 +85,37 @@ export async function methodFiles(v: ViewResult, run: Run = runRecorded): Promis
       const scope = fetches[i].scope || "";
       const cohort = scope.includes(" · ") ? scope.split(" · ")[0] : "";
       const file = "cox_rows" + (cohort ? "_" + cohort.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") : "") + ".csv";
-      const rows = (await run(rowsQs[i].study, rowsQs[i].sql)).map((r) => ({ study: rowsQs[i].study, ...r }));
+      const rows = (await run(rowsQs[i].study, rowsQs[i].sql, rowsQs[i].label)).map((r) => ({ study: rowsQs[i].study, ...r }));
       byFile.set(file, [...(byFile.get(file) || []), ...rows]);
     }
     for (const [f, rows] of byFile) put(f, toCsv(rows, Object.keys(rows[0] || { study: 1 })));
   } else if (v.kind === "logistic") {
     const rows: Row[] = [];
-    for (const q of qs.filter((q) => q.label === "logisticRows")) rows.push(...(await run(q.study, q.sql)).map((r) => ({ study: q.study, ...r })));
+    for (const q of qs.filter((q) => q.label === "logisticRows")) rows.push(...(await run(q.study, q.sql, q.label)).map((r) => ({ study: q.study, ...r })));
     put("logistic_rows.csv", toCsv(rows, Object.keys(rows[0] || { study: 1 })));
   } else if (v.kind === "diffexpr") {
     const sums = new Map<string, { cohort: string; gene: string; n: number; sx: number; sxx: number }>();
     for (const q of qs.filter((q) => q.label.startsWith("diffexpr:moments:"))) {
       const cohort = q.label.slice("diffexpr:moments:".length);
-      for (const r of await run(q.study, q.sql)) {
+      for (const r of await run(q.study, q.sql, q.label)) {
         const k = cohort + "\t" + r.gene, cur = sums.get(k) || { cohort, gene: String(r.gene), n: 0, sx: 0, sxx: 0 };
         cur.n += Number(r.n); cur.sx += Number(r.sx); cur.sxx += Number(r.sxx); sums.set(k, cur);
       }
     }
     put("diffexpr_moments.csv", toCsv([...sums.values()], ["cohort", "gene", "n", "sx", "sxx"]));
   } else if (v.kind === "enrichment") {
-    // altered and panel-profiled samples per (cohort, gene), plus each cohort's whole-exome samples,
-    // assembled exactly as the view assembles them
-    const altered = new Map<string, number>(), panel = new Map<string, number>(), wes = new Map<string, number>();
-    const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) || 0) + n);
+    // altered and profiled samples per (cohort, gene), assembled by the view's own tally
+    const answers = new Map<string, EnrichmentAnswer>();
     for (const q of qs) {
       const [, part, cohort] = /^enrichment:(altered|panels|wes):(.*)$/.exec(q.label) || [];
       if (!part) continue;
-      for (const r of await run(q.study, q.sql)) {
-        if (part === "altered") add(altered, cohort + "\t" + r.gene, Number(r.altered));
-        else if (part === "panels") add(panel, cohort + "\t" + r.gene, Number(r.profiled));
-        else add(wes, cohort, Number(r.n));
-      }
+      const k = q.study + "\t" + cohort;
+      const a = answers.get(k) || answers.set(k, { cohort, study: q.study, altered: [], panels: [], wes: [] }).get(k)!;
+      a[part as "altered" | "panels" | "wes"].push(...await run(q.study, q.sql, q.label));
     }
-    const rows: Row[] = [];
-    for (const k of new Set([...altered.keys()])) {
-      const [cohort, gene] = k.split("\t");
-      const alt = altered.get(k) || 0;
-      rows.push({ cohort, gene, altered: alt, profiled: Math.max(alt, (panel.get(k) || 0) + (wes.get(cohort) || 0)) });
-    }
-    // a cohort with no altered sample in a gene is still profiled for it
-    const cohortsSeen = [...new Set([...wes.keys(), ...rows.map((r) => String(r.cohort))])];
-    const genesSeen = new Set(rows.map((r) => String(r.gene)));
-    for (const gene of genesSeen) for (const cohort of cohortsSeen) {
-      const k = cohort + "\t" + gene;
-      if (!altered.has(k)) rows.push({ cohort, gene, altered: 0, profiled: (panel.get(k) || 0) + (wes.get(cohort) || 0) });
-    }
+    const tally = enrichmentTally([...answers.values()], new Set(v.participation?.aggregateOnly || []));
+    const cohortsSeen = [...new Set([...answers.values()].map((a) => a.cohort))];
+    const rows: Row[] = cohortsSeen.flatMap((cohort) => tally.genes.map((gene) => ({ cohort, gene, altered: tally.altered(cohort, gene), profiled: Math.max(tally.altered(cohort, gene), tally.profiled(cohort, gene)) })));
     put("enrichment_counts.csv", toCsv(rows, ["cohort", "gene", "altered", "profiled"]));
   } else if (v.kind === "assays") {
     // per (cohort, entity) moments, or per (cohort, entity, called value) counts, summed across studies
@@ -133,7 +124,7 @@ export async function methodFiles(v: ViewResult, run: Run = runRecorded): Promis
     for (const q of qs) {
       const [, part, cohort] = /^assays:(moments|values):(.*)$/.exec(q.label) || [];
       if (!part) continue;
-      for (const r of await run(q.study, q.sql)) {
+      for (const r of await run(q.study, q.sql, q.label)) {
         if (part === "moments") {
           const k = cohort + "\t" + r.entity, cur = numeric.get(k) || { cohort, entity: String(r.entity), n: 0, sx: 0, sxx: 0 };
           cur.n += Number(r.n); cur.sx += Number(r.sx); cur.sxx += Number(r.sxx); numeric.set(k, cur);
@@ -155,7 +146,7 @@ export async function methodFiles(v: ViewResult, run: Run = runRecorded): Promis
       const [, cohort] = /^composition:moments:(.*)$/.exec(q.label) || [];
       if (cohort == null) continue;
       const a = acc.get(cohort) || { n: 0, sx: parts.map(() => 0), sxx: parts.map(() => 0) };
-      for (const r of await run(q.study, q.sql)) {
+      for (const r of await run(q.study, q.sql, q.label)) {
         a.n += Number(r.n);
         if (!Number(r.n)) continue;
         (r.sx as unknown as number[]).forEach((x, j) => { a.sx[j] += Number(x); });
@@ -170,7 +161,7 @@ export async function methodFiles(v: ViewResult, run: Run = runRecorded): Promis
     put("composition_moments.csv", toCsv(rows, ["cohort", "part", "n", "sx", "sxx"]));
   } else if (v.kind === "correlates") {
     const rows: Row[] = [];
-    for (const q of qs.filter((q) => q.label === "correlates:moments")) rows.push(...(await run(q.study, q.sql)).map((r) => ({ study: q.study, ...r })));
+    for (const q of qs.filter((q) => q.label === "correlates:moments")) rows.push(...(await run(q.study, q.sql, q.label)).map((r) => ({ study: q.study, ...r })));
     put("correlates_sums.csv", toCsv(rows, ["study", "gene", "n", "sx", "sy", "sxy", "sxx", "syy", "rsx", "rsy", "rsxy", "rsxx", "rsyy"]));
   }
   return { files, missing: wanted.filter((f) => !(f in files)) };
