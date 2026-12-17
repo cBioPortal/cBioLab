@@ -1,6 +1,6 @@
 // The homepage's query page in cBioPortal's words (issue #518): its heading, counts, buttons and
 // their tips, the gene step's box, Submit's refusals in the portal's words, and the check pane's
-// buttons that fix a symbol on its own line, and the example gene lists over the box. scripts/gate.sh runs it against the e2e server; on its own:
+// buttons that fix a symbol on its own line. scripts/gate.sh runs it against the e2e server; on its own:
 //   E2E_PORT=3110 node scripts/e2e-query-pages.cjs
 // The study: E2E_PORTAL_STUDY (default brca_tcga).
 const { launch } = require("../e2e-browser.cjs");
@@ -87,29 +87,6 @@ async function main() {
       seen.fixed === "TP53 TP53" && seen.validator === 0 && seen.oql === "Cannot validate gene symbols because of invalid OQL." &&
       /GAIN/.test(seen.gain || ""), JSON.stringify(seen));
   } catch (e) { ok(validatorName, false, String(e.message).split("\n")[0].slice(0, 200)); }
-
-  // the example gene lists over the box (GeneSetSelector): "User-defined List" and the portal's 34;
-  // a list fills the box (one past cBioLab's 30 entries is refused, the limit named), and an edit
-  // turns the choice back to "User-defined List"
-  const listsName = "the example gene lists fill the box, refused past 30 entries, and an edit makes it User-defined";
-  try {
-    await open([STUDY]);
-    const pick = dlg.getByRole("combobox", { name: "example gene lists" });
-    const start = await pick.innerText();
-    await pick.click();
-    const options = await page.getByRole("option").allInnerTexts();
-    await page.getByRole("option", { name: "General: Notch signaling (55 genes)" }).click();
-    const box = dlg.locator("textarea[aria-label='OQL query']");
-    await page.waitForFunction(() => /^ADAM10 ADAM17 /.test(document.querySelector("[role=dialog] textarea[aria-label='OQL query']")?.value || ""), null, { timeout: 10000 });
-    const genes = (await box.inputValue()).split(" ").length, chosen = await pick.innerText();
-    await page.waitForFunction(() => /at most 30 entries/.test(document.querySelector("[role=dialog].gene-query-dialog")?.textContent || ""), null, { timeout: 10000 });
-    await box.press("End"); await box.type(" KRAS");
-    await page.waitForFunction(() => /^User-defined List/.test(document.querySelector("[role=dialog] [aria-label='example gene lists']")?.textContent || ""), null, { timeout: 10000 });
-    await page.keyboard.press("Escape");
-    ok(listsName, start.trim() === "User-defined List" && options.length === 35 && options[0] === "User-defined List" &&
-      options[1] === "Prostate Cancer: AR Signaling (10 genes)" && options[34] === "General: TGF-β Pathway (43 genes)" &&
-      genes === 55 && chosen.trim() === "General: Notch signaling (55 genes)", JSON.stringify({ start, n: options.length, genes, chosen }));
-  } catch (e) { ok(listsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   ok("no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
   await browser.close();

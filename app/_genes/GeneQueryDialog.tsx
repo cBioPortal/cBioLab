@@ -19,16 +19,11 @@ import { api } from "../lab/api.ts";
 import { useGeneLists, type GeneList } from "./gene-lists.ts";
 import { legacyGeneValidation, legacyGeneProblem, removeSymbol, suggestionTip } from "../../lib/gene-validation.ts";
 import { isRefusedOql } from "../../lib/oql-parse.ts";
-import { exampleGeneLists, geneListOptions, selectedGeneList } from "../../lib/example-gene-lists.ts";
-import { Choice } from "../_ui/choice.tsx";
-import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { cn } from "../../lib/cn";
 
 // ---- the catalog, asked once per symbol per page ----------------------------------------------
 
 const known = new Map<string, GeneCheck>();
-/** symbols checked in one request: POST /api/genes takes at most 64 (lib/genes.ts MAX_CHECK, server-only) */
-const CHECK_CHUNK = 64;
 
 /** each symbol's check, fetched for those not yet asked; `pending` while any is in flight */
 function useSymbolChecks(symbols: string[]): { checks: Map<string, GeneCheck>; pending: boolean; error: string | null } {
@@ -41,13 +36,11 @@ function useSymbolChecks(symbols: string[]): { checks: Map<string, GeneCheck>; p
     let live = true;
     setError(null);
     const t = setTimeout(() => {
-      // at most CHECK_CHUNK symbols a request (lib/genes.ts MAX_CHECK), so a long query is checked in parts
-      const all = key.split(","), parts: string[][] = [];
-      for (let i = 0; i < all.length; i += CHECK_CHUNK) parts.push(all.slice(i, i + CHECK_CHUNK));
-      Promise.all(parts.map((symbols) => api.genes({ symbols }).then((r) => r.json()).then((j) => {
+      api.genes({ symbols: key.split(",") }).then((r) => r.json()).then((j) => {
         if (j.error) throw new Error(j.error);
         for (const c of j.checks as GeneCheck[]) known.set(c.symbol, c);
-      }))).then(() => { if (live) bump((n) => n + 1); }, (e) => { if (live) setError(String(e.message || e)); });
+        if (live) bump((n) => n + 1);
+      }).catch((e) => { if (live) setError(String(e.message || e)); });
     }, 250);
     return () => { live = false; clearTimeout(t); };
   }, [key]);
@@ -154,9 +147,6 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
   const area = useRef<HTMLTextAreaElement>(null);
   const lists = useGeneLists();
   const check = useMemo(() => checkGeneQuery(text, mode), [text, mode]);
-  const env = usePublicEnv();
-  const examples = useMemo(() => portal ? exampleGeneLists(env.QUERY_SETS_OF_GENES) : null, [portal, env.QUERY_SETS_OF_GENES]);
-  const exampleOptions = useMemo(() => examples ? geneListOptions(examples.lists) : [], [examples]);
   const { checks, pending, error: checkError } = useSymbolChecks(check.genes);
   const found = useSearch(q);
 
@@ -207,11 +197,6 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
       <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1fr)_17rem]">
           {/* ---- the query ---- */}
           <div className="flex min-w-0 flex-col gap-2.5">
-            {examples && <div className="flex flex-col gap-1">
-              <Choice title="example gene lists" className="max-w-full" value={selectedGeneList(exampleOptions, text)}
-                onChange={(v) => { setText(v); area.current?.focus(); }} options={exampleOptions.map((o) => [o.value, o.label] as const)} />
-              {examples.error && <span className="text-sm text-muted-foreground">{examples.error}; showing cBioPortal&apos;s lists</span>}
-            </div>}
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search genes, aliases or gene sets…" aria-label="search genes"
