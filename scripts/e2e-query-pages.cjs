@@ -448,6 +448,7 @@ async function main() {
   // added to the address's, its samples the query form's user-defined case list by sample; an
   // unreadable one said in an alert and removed all the same; with none, nothing said or chosen
   const handoverName = "the Study View's hand-over: its studies selected and its samples as a user-defined case list (theirs alone: not for another selection), read once; an unreadable one said";
+  let at = "set-up";   // the step reached, named in a failure
   try {
     const UNREAD = "The query handed over by the Study View could not be read";
     /** set the key (or remove it, for null) on the app's origin, then load `path` afresh and wait for the study list */
@@ -461,11 +462,16 @@ async function main() {
     const unreadable = () => page.evaluate((w) => [...document.querySelectorAll("[role=alert]")].map((a) => a.textContent.trim()).filter((t) => t.startsWith(w)), UNREAD);
     /** Query By Gene, then the case set control's words once it shows a count or the user-defined list */
     const caseSet = async () => {
-      await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
+      // if it never becomes clickable, say what the page shows instead: the button's own reason, the address
+      await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 }).catch(async (e) => {
+        const why = await page.locator("button.querybygene").evaluateAll((bs) => bs.map((b) => (b.disabled ? "disabled: " : "enabled: ") + b.dataset.tip));
+        throw new Error("Query By Gene not clickable (" + (JSON.stringify(why) || "none shown") + ") at " + page.url() + "; " + String(e.message).split("\n")[0]);
+      });
       for (let i = 0; i < 10 && !(await dlg.count()); i++) { await page.locator("button.querybygene").click(); await page.waitForTimeout(1000); }
       await dlg.locator("[data-test=caseSetSelector]").filter({ hasText: /\(\d+\)|User-defined Case List/ }).waitFor({ timeout: 60000 });
       return (await dlg.locator("[data-test=caseSetSelector]").innerText()).replace(/\s+/g, " ").trim();
     };
+    at = "H1";
     // H1: a filtered Study View's hand-over, its samples by "study:sample" joined with +
     const ids = [STUDY + ":TCGA-A1-A0SB-01", STUDY + ":TCGA-A1-A0SD-01"];
     await handOver(JSON.stringify({ cancer_study_list: STUDY, case_set_id: "-1", case_ids: ids.join("+") }), "/");
@@ -487,6 +493,7 @@ async function main() {
     const other = [SECOND, ...listed].find((id) => id !== STUDY && listed.has(id));
     const four = { other: other || "none: the list holds no second study" };
     if (other) {
+      at = "H4";
       await page.locator("button.modifystudies").click();
       await page.getByLabel("search studies").fill(other);
       // a row shows its study's name; its id is in the row's tip, "<name> (<id>)"
@@ -495,10 +502,12 @@ async function main() {
       four.caseSet = await caseSet();
     }
     // H2: a hand-over that is not JSON
+    at = "H2";
     await handOver("{", "/");
     await page.waitForFunction((w) => [...document.querySelectorAll("[role=alert]")].some((a) => a.textContent.trim().startsWith(w)), UNREAD, { timeout: 30000 }).catch(() => {});
     const two = { alerts: await unreadable(), key: await stored() };
     // H3: none handed over, the study from the address alone
+    at = "H3";
     await handOver(null, "/?studies=" + STUDY);
     await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
     const three = { alerts: await unreadable(), key: await stored() };
@@ -509,7 +518,7 @@ async function main() {
       two.alerts.length > 0 && two.key === null &&
       three.alerts.length === 0 && three.key === null && !/User-defined Case List/.test(three.caseSet),
       JSON.stringify({ one, two, three, four }));
-  } catch (e) { ok(handoverName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+  } catch (e) { ok(handoverName, false, at + ": " + String(e.message).split("\n")[0].slice(0, 400)); }
 
   ok("no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
   await browser.close();
