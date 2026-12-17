@@ -6,6 +6,8 @@ import { peerForStudy } from "../../../lib/federation-remote.ts";
 import { portalHold, type PortalHold } from "../../../lib/legacy-link.ts";
 import type { StudyAccess } from "../../../lib/view-coverage.ts";
 import { pack, throughCache, cacheVersion, resultEntry } from "../../../lib/next-cache.ts";
+import { grantsUnread } from "../../../lib/study-access.ts";
+import { ALL_STUDIES, withReaderAccess } from "../../../lib/study-access-store.ts";
 import { connection } from "next/server";
 
 async function allStudies(): Promise<StudyRow[]> {
@@ -54,7 +56,8 @@ export async function GET(req: Request) {
     let studies: StudyRow[];
     try { studies = await throughCache(async () => studiesEntry(await cacheVersion()), allStudies); }
     catch (e) { if (!(e instanceof Partial)) throw e; studies = e.rows; }
-    return Response.json({ studies: await withAccess(studies) });
+    // a page's assistant must not take grants that could not be read for none (lib/agent-access.ts)
+    return Response.json(await withReaderAccess(req, ALL_STUDIES, async () => ({ studies: await withAccess(studies), ...(grantsUnread() ? { grantsUnread: true } : {}) })));
   } catch (e) {
     return Response.json({ error: String((e as Error)?.message || e) }, { status: 500 });
   }
@@ -63,7 +66,7 @@ export async function GET(req: Request) {
 /**
  * Each study's access (lib/view-coverage.ts), so the page offers only views it can draw, and whether
  * the portal at PORTAL_URL holds it (`portal`, lib/legacy-link.ts), so a portal page can open the
- * same page there. Read from this deployment's settings on every request, outside the cache: a
+ * same page there. Read from this deployment's settings and the reader's grants on every request, outside the cache: a
  * changed setting applies at once.
  */
 async function withAccess(rows: StudyRow[]): Promise<(StudyRow & { access?: StudyAccess; portal: PortalHold })[]> {
@@ -74,7 +77,7 @@ async function withAccess(rows: StudyRow[]): Promise<(StudyRow & { access?: Stud
       return { ...row, portal, access: { instance: row.instanceLabel, patientLevel: false, remote: true, shares: [...peerPatientKinds(row.id)] } };
     try {
       const inst = await instanceForStudy(row.id);
-      return { ...row, portal, access: { instance: inst.label, patientLevel: inst.mode === "patient-level", remote: false, shares: [] } };
+      return { ...row, portal, access: { instance: inst.label, patientLevel: inst.mode === "patient-level", remote: false, shares: [], ...(inst.granted ? { granted: true } : {}) } };
     } catch { return { ...row, portal }; }   // not routed here (a collision's loser): access unknown, nothing held against it
   }));
 }

@@ -1,6 +1,7 @@
 import { parseBody, PatientsOfRequest } from "../../../../lib/api-schemas.ts";
 import { chQueryRows, STUDY } from "../../../../lib/ch";
 import { patientLevelConn } from "../../../../lib/federation";
+import { withReaderAccess } from "../../../../lib/study-access-store.ts";
 import { sq } from "../../../../lib/compiler";
 
 export const maxDuration = 30;
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
   try {
     const { study, samples } = parseBody(PatientsOfRequest, await req.json());
     const s = String(study || STUDY).replace(/[^A-Za-z0-9._-]/g, "");
-    const conn = await patientLevelConn(s, "a selection's patients are a list of patients");
+    const conn = await withReaderAccess(req, { study: s }, () => patientLevelConn(s, "a selection's patients are a list of patients"));
     const ids = samples.map(String).filter((x) => /^[A-Za-z0-9._-]{1,80}$/.test(x));
     if (!ids.length) throw new Error("no valid sample ids in the selection");
     const prefix = s + "_";

@@ -22,10 +22,10 @@ export type AlterationType = typeof ALTERATION_TYPES[number];
  * the CNA panel; it is only a study-wide gap when EVERY gene in the view agrees. A pure
  * function, so it is testable without a database.
  */
-export function missingAlterationTypes(rows: { cells: { byType: Record<AlterationType, { profiled: number; altered: number }> }[] }[]):
+export function missingAlterationTypes(rows: { cells: { byType: Record<AlterationType, { profiled: number | null; altered: number | null }> }[] }[]):
   { assayed: AlterationType[]; missing: AlterationType[] } {
   const total: Record<AlterationType, number> = { mutation: 0, cna: 0, structuralVariant: 0 };
-  for (const r of rows) for (const c of r.cells) for (const t of ALTERATION_TYPES) total[t] += c.byType[t].profiled;
+  for (const r of rows) for (const c of r.cells) for (const t of ALTERATION_TYPES) total[t] += c.byType[t].profiled ?? 1; // withheld: some were
   return {
     assayed: ALTERATION_TYPES.filter((t) => total[t] > 0),
     missing: ALTERATION_TYPES.filter((t) => total[t] === 0)
@@ -54,8 +54,10 @@ export async function runCompare(view: DocView, c: ViewRun): Promise<ViewResult 
     cur.profiled += c.profiled; cur.altered += c.altered; cur.driver += c.driver;
     // an older peer may not send byType yet — treat it as absent, not a crash
     for (const t of ALTERATION_TYPES) {
-      cur.byType[t].profiled += c.byType?.[t]?.profiled ?? 0;
-      cur.byType[t].altered += c.byType?.[t]?.altered ?? 0;
+      const was = cur.byType[t], add = c.byType?.[t] ?? { profiled: 0, altered: 0 };
+      // withheld by one study, the sum is not known
+      const sum = (a: number | null, b: number | null) => a === null || b === null ? null : a + b;
+      cur.byType[t] = { profiled: sum(was.profiled, add.profiled), altered: sum(was.altered, add.altered) };
     }
     tally.set(k, cur);
   }

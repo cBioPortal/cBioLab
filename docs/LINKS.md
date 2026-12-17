@@ -163,6 +163,38 @@ change, not even for its owner (a trigger), so a link that names a set always me
 The **Id lists** tab of saved work (`app/_saved/lists-panel.tsx`, `/saved?tab=lists`) lists the
 reader's sets, their own withdrawn ones included, with Export, Withdraw… and Restore.
 
+## How the engine reads a stored list
+
+**Stored id sets** — a cohort given as a long list of ids (`sampleList`/`patientList` with
+`"set": "<id>"` instead of `"ids"`). **`lib/id-set-store.ts`** is the only module touching its
+tables (`db/migrations/0006_id_sets.sql`): **read by id by anyone holding a link or document
+that names it; managed (shared, withdrawn with a note and a replacement, restored) by its owner
+only** ([LINKS.md](LINKS.md)), members immutable (trigger), every read logged. `lib/id-set-import.ts` matches a pasted list
+to the studies' cases before saving (`POST /api/id-sets`; UI: "+ Add cohort" → "From a list of
+ids"). Every engine route passes its body as `uses` to `withRequestCustomData`, which reads the
+sets it names (`lib/id-sets-server.ts`) into **`lib/id-sets.ts`**'s request context; the compiler
+then names one ClickHouse external table per set and study, and `lib/ch.ts` uploads it only to
+the patient-level connection holding that study. A request reads the sets it names whoever sends
+it, signed in or not; a withdrawn set refuses it with its owner's note. An answer that reads one
+bypasses the result cache (`hasIdSets()`). Inline
+lists are refused by name past `INLINE_ID_SQL_LIMIT` (`lib/cohort2.ts`). In the web app every
+list becomes a set (`app/lab/id-sets-client.ts`): oncoprint selections and Cell Explorer imports
+as they enter the document, the lists of a document too long for the address bar, and any list
+still inline when a cohort or analysis is saved (the page's `persist`/`persistSpaces` wrappers,
+which give the open document the same sets so a re-save stores nothing new). A signed-in
+reader's sets are their own; a reader who is not signed in stores unowned ones, one row per list
+(`db/migrations/0013`). Inline lists stay valid DSL for MCP and scripts.
+
+## How a document is written in a URL
+
+**Links (`lib/url-json.ts`)** — a document in a URL (`?doc=`, and every JSON parameter) is written
+`1.<base64url>`: the JSON raw-deflated, about half the plain form's length on the gallery and less on
+large documents, readable by any zlib. The plain base64url JSON of
+older links, scripts and hand-made links still opens. The portal pages (`app/portal/`) carry only how their
+views differ from the page's defaults (`?changes=`, `page-changes.ts`), tied to the kinds of the
+page's views in order, so changes made on another layout are refused and said so rather than
+applied to the wrong view; the defaults themselves are rebuilt from the query.
+
 ## Where the code is
 
 | | |
