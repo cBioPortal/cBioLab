@@ -3,9 +3,9 @@
 import type { CardProps } from "../view-cards.tsx";
 import type { KindUi } from "./kind-ui.ts";
 import { PickMenu, SeriesSwatch, ViewHead } from "../view-chrome.tsx";
-import { pCell, placement } from "./parts.tsx";
+import { placement } from "./parts.tsx";
 import { type Col, PortalTable } from "../portal-bodies.tsx";
-import { portalPMin } from "../../../lib/chart/format.ts";
+import { formatNumber } from "../../../lib/chart/format.ts";
 import type { ClinicalRow } from "../../../lib/views/clinical/types.ts";
 import type { DrawnResultOf } from "../../../lib/types.ts";
 
@@ -20,16 +20,15 @@ const TEST_NAME: Record<string, string> = { "chi-squared": "Chi-squared Test", "
  */
 function ClinicalTableBody({ v }: { v: DrawnResultOf<"clinical"> }) {
   const sig = (r: ClinicalRow) => r.q != null && r.q < 0.05;
-  const bold = (r: ClinicalRow, text: string) => <span style={{ fontWeight: sig(r) ? 700 : 400 }}>
-    {text.startsWith("< 10^") ? <>&lt; 10<sup>{text.slice(5)}</sup></> : text}</span>;
+  const bold = (r: ClinicalRow, text: string) => <span style={{ fontWeight: sig(r) ? 700 : 400 }}>{text}</span>;
   const cols: Col<ClinicalRow>[] = [
     { key: "name", label: "Clinical Attribute", value: (r) => r.label || r.attribute, render: (r) => <span data-tip={r.attribute}>{bold(r, r.label || r.attribute)}</span> },
     { key: "per", label: "Attribute Type", value: (r) => r.per === "patient" ? "Patient" : "Sample" },
     { key: "test", label: "Statistical Test", value: (r) => r.skipped ? "not tested" : TEST_NAME[r.test || ""] || r.test || "",
       render: (r) => r.skipped ? <span className="muted italic">not tested: {r.skipped}</span> : TEST_NAME[r.test || ""] || r.test },
-    { key: "p", label: "p-Value", num: true, value: (r) => r.p ?? null, render: (r) => r.p == null ? "" : bold(r, portalPMin(r.p)),
+    { key: "p", label: "p-Value", num: true, value: (r) => r.p ?? null, render: (r) => r.p == null ? "" : bold(r, formatNumber(r.p, "p")),
       title: "p-value of null Hypothesis, derived from Chi-Squared test or Kruskal-Wallis test" },
-    { key: "q", label: "q-Value", num: true, value: (r) => r.p == null ? null : r.q ?? null, render: (r) => r.p == null || r.q == null ? "" : bold(r, portalPMin(r.q)),
+    { key: "q", label: "q-Value", num: true, value: (r) => r.p == null ? null : r.q ?? null, render: (r) => r.p == null || r.q == null ? "" : bold(r, formatNumber(r.q, "q")),
       title: "Derived from Benjamini-Hochberg FDR correction procedure." },
   ];
   const rows = v.clinical || [];
@@ -83,11 +82,11 @@ function ClinicalCard({ ctx, v, vi }: CardProps) {
                   ))}
                   <td className="r nowrap"
                     data-tip={r.statistic != null ? r.test + " = " + r.statistic + ", df = " + r.df + (r.df2 != null ? ", " + r.df2 : "") + (r.minExpected != null ? ", smallest expected cell = " + r.minExpected : "") +
-                      (r.rankP != null ? "; " + (r.test === "Welch ANOVA" ? "Kruskal-Wallis H = " : "Mann-Whitney U = ") + r.rankStatistic + ", p = " + r.rankP + " (single-study only, not part of the q-value correction)" : "") : undefined}>
+                      (r.rankP != null ? "; " + (r.test === "Welch ANOVA" ? "Kruskal-Wallis H = " : "Mann-Whitney U = ") + r.rankStatistic + ", " + formatNumber(r.rankP, "p", "text") + " (single-study only, not part of the q-value correction)" : "") : undefined}>
                     <span className="meta">{r.test}{r.rankP != null && "*"}</span>
                   </td>
-                  <td className={"r tnum" + ((r.p ?? 1) < 0.001 ? " bold" : "")}>{r.p != null ? pCell(r.p) : "—"}</td>
-                  <td className="r tnum muted">{r.q != null ? pCell(r.q) : "—"}</td>
+                  <td className={"r tnum" + ((r.p ?? 1) < 0.001 ? " bold" : "")}>{r.p != null ? formatNumber(r.p, "p") : "—"}</td>
+                  <td className="r tnum muted">{r.q != null ? formatNumber(r.q, "q") : "—"}</td>
                 </>}
             </tr>))}
           </tbody>

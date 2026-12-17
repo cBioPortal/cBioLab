@@ -5,6 +5,7 @@
 // lib/lollipop.ts's, shared with the results page's lollipop; this only places two of them.
 import { IMPACT_COLORS, IMPACT_TYPES, filterHotspotGene, cellLabel, type AlterationCell } from "../../lollipop.ts";
 import { esc, palette, frame, caption, linear, axisBottom, legend, label, textWidth, textOn, fmtInt, FS, SW, type SvgOpts, type LegendItem } from "../../svg-kit.ts";
+import { formatNumber } from "../../chart/format.ts";
 import type { DrawnResultOf } from "../../types.ts";
 import type { MutcompareGroup, MutcompareLollipop, MutcompareResult } from "./types.ts";
 
@@ -38,7 +39,7 @@ export function sharedMax(m: MutcompareResult, drawn: MutcompareLollipop[]): num
 export function mutcompareCaption(v: Pick<DrawnResultOf<"mutcompare">, "mutcompare" | "hide" | "positions">): string {
   const m = v.mutcompare, hide = (v.hide || []) as string[], codons = (v.positions || []) as number[];
   return m.gene + " mutations: " + m.groups.map((g, i) => ordinalName(i, g.name) + " " + fmtInt(g.mutated) + " of " + fmtInt(g.profiled) + " profiled patients mutated").join(" vs ") +
-    "; Fisher exact two-sided p for all mutations " + (m.geneP < 1e-10 ? "< 1e-10" : m.geneP.toPrecision(3)) + "." +
+    "; Fisher exact two-sided test for all mutations: " + formatNumber(m.geneP, "p", "text") + "." +
     (hide.length ? " Hidden: " + hide.map((c) => cellLabel(c as AlterationCell)).join(", ") + "." : "") +
     (codons.length ? " Selected codon" + (codons.length === 1 ? " " : "s ") + codons.join(", ") + ", drawn with a larger head." : "");
 }

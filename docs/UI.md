@@ -102,7 +102,7 @@ still holds, against a running server.
   come from the widest label (`leftAxisWidth`); ticks are round steps or powers of ten
   (`linear` / `log` / `symlog`); axes (`axisLeft`, `axisBottom`, `bandLabels`) thin or turn
   labels rather than overprint them; legends (`legend`, flowing or `grid`) wrap at the width.
-  Numbers go through `lib/chart/format.ts` — `fmtInt`, `fmtNum`, `fmtPct`, `fmtP`/`pDigits`,
+  Numbers go through `lib/chart/format.ts` — `formatNumber(p, "p")` for a p- or q-value, `fmtInt`, `fmtNum`, `fmtPct`,
   `fmtRatio`, `fmtMonths` — in the figures and the HTML tables beside them alike, so a p-value
   reads the same everywhere. Type is `FS.small` / `FS.body` / `FS.title` (10 / 11 / 12), never
   below `MIN_FS`; strokes `SW`; the neutral grey `OTHER`. Series colours are `seriesStyle(i)`:

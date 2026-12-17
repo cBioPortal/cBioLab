@@ -25,7 +25,7 @@ import { ColorLegend } from "../../_lollipop/ColorLegend.tsx";
 import { LollipopTools } from "../../_lollipop/LollipopTools.tsx";
 import { MUTCOMPARE_MID_Y, mutcompareSvg, ordinalName } from "../../../lib/views/mutcompare/figure.ts";
 import type { MutcompareRow, MutcompareResult } from "../../../lib/views/mutcompare/types.ts";
-import { portalP } from "../../../lib/chart/format.ts";
+import { formatNumber } from "../../../lib/chart/format.ts";
 import { seriesStyle } from "../../../lib/chart/style";
 
 /** the portal's two-decimal log ratio, past ±10 (or a share of zero) written as a bound */
@@ -126,8 +126,8 @@ function MutcompareBody({ c }: { c: KindCardCtx }) {
       render: (r) => <span className="tabular-nums">{r.n[i].toLocaleString()} ({pct(r.pct[i])})</span>,
       title: ordinalName(i, g.name) + ": Number (percentage) of patients in " + ordinalName(i, g.name) + " that have a mutation in the selected gene for the listed protein change" })),
     { key: "lr", label: "Log2 Ratio", num: true, value: ratioValue, render: ratio, title: "Log2 based ratio of (pct in " + ordinalName(0, A.name) + "/ pct in " + ordinalName(1, B.name) + ")" },
-    { key: "p", label: "p-Value", num: true, value: (r) => r.p, render: (r) => <span style={{ fontWeight: r.q < 0.05 ? 700 : 400 }}>{portalP(r.p)}</span>, title: "Derived from two-sided Fisher Exact test" },
-    { key: "q", label: "q-Value", num: true, value: (r) => r.q, render: (r) => <span style={{ fontWeight: r.q < 0.05 ? 700 : 400 }}>{portalP(r.q)}</span>, title: "Derived from Benjamini-Hochberg procedure" },
+    { key: "p", label: "p-Value", num: true, value: (r) => r.p, render: (r) => <span style={{ fontWeight: r.q < 0.05 ? 700 : 400 }}>{formatNumber(r.p, "p")}</span>, title: "Derived from two-sided Fisher Exact test" },
+    { key: "q", label: "q-Value", num: true, value: (r) => r.q, render: (r) => <span style={{ fontWeight: r.q < 0.05 ? 700 : 400 }}>{formatNumber(r.q, "q")}</span>, title: "Derived from Benjamini-Hochberg procedure" },
     { key: "in", label: "Enriched in", value: (r) => r.enrichedIn, render: (r) => <Badge text={r.enrichedIn} color={r.q < 0.05 ? color(r.enrichedIn) : null} />,
       title: "Log ratio > 0: Enriched in " + ordinalName(0, A.name) + "\nLog ratio <= 0: Enriched in " + ordinalName(1, B.name) + "\nq-Value < 0.05: Significant association" },
   ];
@@ -187,7 +187,7 @@ function MutcompareBody({ c }: { c: KindCardCtx }) {
           </div>
         </div>
         <p className="meta" data-test="mutcompare-fisher">
-          Fisher Exact Two-Sided Test p-value for all mutations - {ordinalName(0, A.name)} vs {ordinalName(1, B.name)}: <b>{portalP(m.geneP)}</b>{" "}
+          Fisher Exact Two-Sided Test p-value for all mutations - {ordinalName(0, A.name)} vs {ordinalName(1, B.name)}: <b>{formatNumber(m.geneP, "p")}</b>{" "}
           <span className="meta" data-tip={m.gene + " mutations in:\n" + m.groups.map((g, i) => ordinalName(i, g.name) + ": " + g.mutated.toLocaleString() + " of " +
             g.profiled.toLocaleString() + " profiled patients (" + share(g) + "%)").join("\n")}>
             ({m.groups.map((g, i) => ordinalName(i, g.name).slice(0, 3) + " " + g.mutated.toLocaleString() + " of " + g.profiled.toLocaleString() + " profiled patients, " + share(g) + "%").join("; ")})

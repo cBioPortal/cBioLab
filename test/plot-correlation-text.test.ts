@@ -15,7 +15,7 @@ describe("plot: the correlation line as the portal's Plots tab writes it", () =>
     const svg = viewToSvg({ kind: "plot", plot: { shape: "scatter", n: 590, x: { label: "A", kind: "num" }, y: { label: "B", kind: "num" },
       extent: { x0: 0, x1: 10, y0: 0, y1: 10 }, grid: [10, 10], bins: [{ bx: 1, by: 1, n: 590 }],
       stats: { pearson: -0.33166, spearman: null, slope: 0, intercept: 0, pPearson: 6.801e-15, pSpearman: null } } as any })!;
-    assert.match(svg, />Pearson: -0\.33 \(p = 6\.80e-15\)</);
+    assert.match(svg, />Pearson: -0\.33 \(p &lt; 10⁻¹⁰\)</);
     assert.doesNotMatch(svg, /Spearman:/);
   });
 });

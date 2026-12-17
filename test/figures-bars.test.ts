@@ -35,7 +35,7 @@ describe("clinical", () => {
       { attribute: "RARE", per: "patient", kind: "cat", cells: [], skipped: "one value only" }] };
   test("a q past the axis ends in an arrow and the caption says so; an untested attribute is listed with why", () => {
     const svg = viewToSvg(v)!;
-    assert.ok(svg.includes("q &lt; 1e-300") && svg.includes("1 bar runs past the axis"));
+    assert.ok(svg.includes("q &lt; 10⁻¹⁰") && svg.includes("1 bar runs past the axis"));
     assert.ok(svg.includes("not tested: one value only"));
   });
 });

@@ -3,7 +3,7 @@
 // each cohort's median, size and events in the legend, and the log-rank test under it.
 import type { KmCurve, DrawnResultOf } from "../../types.ts";
 import { survivalAxis } from "../../stats.ts";
-import { portalMedianCi, portalP } from "../../chart/format.ts";
+import { formatNumber, portalMedianCi } from "../../chart/format.ts";
 import { stepPath } from "../../chart/marks.ts";
 import { plotHeight } from "../../figures/common.ts";
 import {
@@ -75,8 +75,7 @@ function statLines(v: DrawnResultOf<"survival">): string[] {
   const lines: string[] = [];
   const strat = (s: number) => s > 1 ? " · stratified by study, " + s + " strata" : "";
   const disagree = (a: number, b: number) => (a < 0.05) !== (b < 0.05) ? " — the two disagree at p = 0.05" : "";
-  // p as cBioPortal's KM chart writes it (toConditionalPrecision(p, 3, 0.01)), "0.684"
-  const pp = (p: number) => "p = " + portalP(p);
+  const pp = (p: number) => formatNumber(p, "p", "text");
   if (v.logrank) lines.push("log-rank χ² = " + fmtNum(v.logrank.chi2) + " (" + v.logrank.df + " df) · " + pp(v.logrank.p) + strat(v.logrank.strata) +
     (v.logrankPooled ? " · pooled " + pp(v.logrankPooled.p) + disagree(v.logrank.p, v.logrankPooled.p) : ""));
   if (v.logrankK) lines.push(v.logrankK.groups + "-group log-rank χ² = " + fmtNum(v.logrankK.chi2) + " (" + v.logrankK.df + " df) · " + pp(v.logrankK.p) +

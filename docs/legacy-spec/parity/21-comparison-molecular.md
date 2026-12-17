@@ -200,7 +200,7 @@ Data version: every altered/profiled count, every expression mean and every p ma
 | CMM-EX-2 | ✅ | B | Volcano (2 groups) + box panel; no scatter / bar. GSEA locked off on the portal page |
 | CMM-EX-3 | ✅ | B | h3 = profile name ("mRNA Expression, RSEM (Batch normalized from Illumina HiSeq_RNASeqV2)") |
 | CMM-EX-4 | ✅ | BC | "High expression in" / "High methylation in", Significant only; no sample/patient select |
-| CMM-EX-5 | 🟡 | B | Columns and tips word for word (μ / σ "Mean log2 expression…", Log2 Ratio "(unlogged)" tip kept, "Higher expression in"). p tip "Derived from Welch's two-sided t-test", which corrects legacy's "Student's". `portalP` ✅, q bold ✅. 2026-11-17: lists every gene tested (brca Basal vs LumA RNA-seq 20,026, the portal's 20,026, p identical for every gene) |
+| CMM-EX-5 | 🟡 | B | Columns and tips word for word (μ / σ "Mean log2 expression…", Log2 Ratio "(unlogged)" tip kept, "Higher expression in"). p tip "Derived from Welch's two-sided t-test", which corrects legacy's "Student's". p and q digits ✅, q bold ✅. Since 2026-12-17 a p or q below 1e-10 reads "< 10⁻¹⁰" here (`formatNumber`), where the portal can show "0.00" (cBioPortal/cbioportal#10818; user's decision). 2026-11-17: lists every gene tested (brca Basal vs LumA RNA-seq 20,026, the portal's 20,026, p identical for every gene) |
 | CMM-EX-6 | ✅ | C | Row or volcano click sets `gene` → plot by cohort (`diffexpr.tsx:44,86`) |
 | CMM-EX-7 | N/A | — | Not a requirement |
 
@@ -210,7 +210,7 @@ Data version: every altered/profiled count, every expression mean and every p ma
 |---|---|---|---|
 | CMM-BX-1 | 🟡 | C | "Click on gene in the table to render this plot." ✅. Data = a `plot` view per cohort, unit sample, `log: true` for log2 profiles (`diffexpr.tsx:44`); negative-value handling follows the plot view, not legacy's unclamped log |
 | CMM-BX-2 | 🟡 | C | Drawn by the plot view (geometry → 04-plots) |
-| CMM-BX-3 | ✅ | C | "TBX19 · p-Value: 3.37e-233 · q-Value: …" line above the plot (`portalP`) |
+| CMM-BX-3 | ✅ | C | "TBX19 · p-Value: 3.37e-233 · q-Value: …" line above the plot. Since 2026-12-17 a p or q below 1e-10 reads "< 10⁻¹⁰" here (`formatNumber`), where the portal can show "0.00" (cBioPortal/cbioportal#10818; user's decision) |
 | CMM-BX-4 | ? | — | Point tooltip not hovered; it belongs to the plot view |
 | CMM-BX-5 | ❌ | C | No SVG/PNG/Data (tracked) |
 
@@ -265,7 +265,7 @@ Data version: every altered/profiled count, every expression mean and every p ma
 | CMM-STM-6 | 🔶 | B | χ² ✅, but NA / blank excluded (4,234 values for arm-level) where legacy counts NA strings as a category. 1q 0.211 vs 5.9e-15; 7q 0.155 vs 0; 11q 0.0669 vs 1.3e-4. q by BH in the app vs legacy backend |
 | CMM-STM-7 | ✅ | B | Re-measured 2026-11-18 (was 🔶): the portal pages test every altered gene (`minAltered: 1`, "list genes altered in ≥ 1", #228): BH over the same genes, G2 any type 22,871 tested / 5,747 significant as the portal; expression / GA over all tested ✅ |
 | CMM-STM-8 | ✅ | B | Per protein change: patients, %, log2, Fisher p, BH q identical (TP53 G2) |
-| CMM-STM-9 | ✅ | B | Re-measured 2026-11-18 (was 🔶): alteration p and q as `toConditionalPrecisionWithMinimum(x, 3, 0.01, −10)` (`portalPMin`, #236): "< 10-10" on G2's top rows as the portal; volcano y capped at 10 ✅; expression / GA / Mutations `portalP` ✅; log ratio 2 dp ✅ |
+| CMM-STM-9 | ✅ | B | Re-measured 2026-11-18 (was 🔶): alteration p and q as `toConditionalPrecisionWithMinimum(x, 3, 0.01, −10)` (#236): "< 10-10" on G2's top rows as the portal; volcano y capped at 10 ✅; expression / GA / Mutations digits ✅, the same "< 10⁻¹⁰" bound since 2026-12-17 (the portal has none there: cBioPortal/cbioportal#10818); log ratio 2 dp ✅ |
 | CMM-STM-10 | 🟡 | B | q < 0.05 drives bold q, coloured enriched-in, "*", Significant only ✅. Alterations p not bold; points take group colours |
 | CMM-STM-11 | 🟡 | C | Plot view values per sample per cohort, log for log2 profiles; negatives per the plot view |
 
