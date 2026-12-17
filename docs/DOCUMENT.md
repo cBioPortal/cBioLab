@@ -5,10 +5,10 @@ How the engine reads the parts of an Analysis document that are not views. The l
 
 ## Cohort clauses
 
-`lib/cohort2.ts` compiles `{all:[clause]}`, where a clause is a leaf, `{any:[...]}` or `{not:leaf}`.
-The leaf kinds are `oql`, `clinical`, `event` (the v1 timeline sub-DSL, `lib/compiler.ts`), `patients`,
-`profiled`, `sampleList`, `patientList`, `caseList`, `genomicData`, `genericAssay` and `split`, plus the deprecated `alteration`, which becomes
-OQL.
+`lib/cohort2.ts` compiles `{all:[clause]}`, where a clause is a leaf, `{any:[leaf, ...]}`, or `{not: ...}`
+around either. The leaf kinds are the `Leaf` union in `lib/types.ts`, each compiled by its case in
+`leafIds`; how to write them is in [dsl.md](dsl.md). An `event` leaf is the v1 timeline sub-DSL
+(`lib/compiler.ts`), and `alteration` is a deprecated alias, turned into OQL.
 
 ## Template parameters
 
