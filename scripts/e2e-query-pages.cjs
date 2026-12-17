@@ -28,7 +28,7 @@ async function main() {
 
   // the page in the portal's words (QueryContainer, CancerStudySelector, StudySelectorStats): its
   // heading and Help link, its count of samples (the study list's, unseparated), the buttons and
-  // their tips, the row's sample column, and the gene step's box (no OQL hint link: the OQL help tab is beside it)
+  // their tips (the count once, under the list, in samples and patients), the row's sample column, and the gene step's box (no OQL hint link: the OQL help tab is beside it)
   const wordsName = "the query page in cBioPortal's words, counting samples";
   try {
     const list = await (await fetch(BASE + "/api/studies")).json();
@@ -40,7 +40,9 @@ async function main() {
       const h2 = sec?.querySelector("h2")?.textContent, help = [...sec.querySelectorAll("a")].find((a) => /^Help/.test(a.textContent))?.href;
       const bar = sec?.querySelector(".sticky")?.innerText.replace(/\s+/g, " ").trim();
       const tips = [...sec.querySelectorAll(".querybygene, .exploreselected")].map((b) => b.getAttribute("data-tip"));
-      return { h2, help, bar, tips, col: sec?.querySelector(".study-head .pts")?.textContent };
+      return { h2, help, bar, tips, col: sec?.querySelector(".study-head .pts")?.textContent,
+        // the count is under the list alone, not beside the heading too
+        headCount: /studies? (selected|available)/.test(sec?.querySelector("h2")?.parentElement?.textContent || "") };
     });
     await page.getByRole("button", { name: "Deselect all" }).first().click();
     const empty = await page.evaluate(() => ({ bar: document.querySelector("section[aria-label='choose studies'] .sticky")?.innerText.replace(/\s+/g, " ").trim(),
@@ -50,8 +52,8 @@ async function main() {
       hint: [...d.querySelectorAll("a")].find((a) => /^Hint: Learn Onco Query Language/.test(a.textContent))?.href }));
     await page.keyboard.press("Escape");
     ok(wordsName, head.h2 === "Select Studies for Visualization & Analysis:" && head.help === "https://docs.cbioportal.org/user-guide/by-page/#homepage" &&
-      head.bar === "1 study selected (" + st.samples + " samples) Query By Gene OR Explore Selected Studies" && head.tips[0] === "Continue to query configuration" &&
-      head.col === "Samples" && new RegExp("^\\d+ studies available \\(\\d{" + String(st.samples).length + ",} samples\\)").test(empty.bar) &&
+      head.bar === "1 study selected (" + st.samples + " samples, " + st.patients + " patients) Deselect all Query By Gene OR Explore Selected Studies" && !head.headCount && head.tips[0] === "Continue to query configuration" &&
+      head.col === "Samples" && new RegExp("^\\d+ studies available \\(\\d{" + String(st.samples).length + ",} samples, \\d+ patients\\)").test(empty.bar) &&
       empty.tip === "Please select at least one study above" && gene.ph === "Enter HUGO Gene Symbols, Gene Aliases, or OQL" &&
       gene.hint === undefined, JSON.stringify({ head, empty, gene, samples: st?.samples }));
   } catch (e) { ok(wordsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
