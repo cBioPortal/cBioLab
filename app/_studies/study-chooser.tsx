@@ -157,15 +157,18 @@ function StudyChooserSkeleton({ className }: { className?: string }) {
 }
 
 /**
- * cBioPortal's count line (StudySelectorStats): "N studies available (M samples)", or "N studies
- * selected (M samples)" with Deselect all; its numbers as it writes them, without separators. With
- * `onShow`, the "selected" line is a link to the selected studies alone, as the portal's is.
+ * The count line under the study list, after cBioPortal's (StudySelectorStats): "N studies
+ * available (M samples, P patients)", or "N studies selected (M samples, P patients)" with Deselect
+ * all; its numbers as it writes them, without separators. The portal counts samples alone; both are
+ * shown here (JJ's design review, #518). With `onShow`, the "selected" line is a link to the
+ * selected studies alone, as the portal's is.
  */
 export function SelectionStats({ studies, selected, onClear, onShow, loading }: { studies: StudyInfo[]; selected: string[]; onClear?: () => void; onShow?: () => void; loading?: boolean }) {
   if (loading) return <span data-tw className="skeleton inline-block h-4 w-56 align-middle" role="status" aria-label="counting studies" />;
   const st = selectionStats(studies, selected, "samples");
-  const words = <><strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples)</>;
-  const sum = "the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples; a sample in two studies counts twice";
+  const pts = selectionStats(studies, selected, "patients").count;
+  const words = <><strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples, <strong className="tabular-nums">{pts}</strong> patients)</>;
+  const sum = "the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples and patients; one in two studies counts twice";
   return (
     <span data-tw className="inline-flex flex-wrap items-baseline gap-x-2 text-md">
       {onShow && st.verb === "selected"
