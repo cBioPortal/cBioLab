@@ -232,7 +232,7 @@ async function main() {
   const lookName = "the portal's look: Helvetica Neue, #3786c2 Query By Gene and headings, a white page, the light blue cancer type panel, and a dark version";
   try {
     await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
-    await page.locator(".study-group").first().waitFor({ timeout: 120000 });
+    await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });   // a study row: the list is one plain list, with no group headings (#528)
     await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
     await page.waitForFunction(() => /^\/lab\?tab=explore/.test(document.querySelector("a.exploreselected")?.getAttribute("href") || ""), null, { timeout: 120000 });
     // nothing hovered, so no hover tint is read
@@ -270,7 +270,7 @@ async function main() {
     const dark = await browser.newContext({ viewport: { width: 1400, height: 1000 }, colorScheme: "dark" });
     const dp = await dark.newPage();
     await dp.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
-    await dp.locator(".study-group").first().waitFor({ timeout: 120000 });
+    await dp.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
     seen.dark = await dp.evaluate(() => ({
       look: document.documentElement.getAttribute("data-look"),
       body: getComputedStyle(document.body).backgroundColor,
