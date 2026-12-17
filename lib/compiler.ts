@@ -285,7 +285,7 @@ export function lineCatalogSqls(db: string, study: string, gap = DEFAULT_LINE_GA
   const withBlock = "WITH\n" + [studyPatientsCte(db, study), ...linesCoreCtes(db, study, gap, false)].join(",\n") + "\n";
   return {
     stats: withBlock + "SELECT uniqExact(patient_id) AS n_pat, count() AS n_ev FROM line_events",
-    combos: withBlock + "SELECT combo, count() AS n FROM line_events GROUP BY combo ORDER BY n DESC, combo LIMIT 25"
+    combos: withBlock + "SELECT combo, count() AS n, uniqExact(patient_id) AS pts FROM line_events GROUP BY combo ORDER BY n DESC, combo LIMIT 25"
   };
 }
 

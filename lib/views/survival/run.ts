@@ -1,5 +1,6 @@
 // Survival view: Kaplan-Meier curves pooled exactly from each participant's id-free
 // (months, event, n) counts, with log-rank tests, all computed from those grouped rows directly.
+import { isSmall } from "../../aggregate-only.ts";
 import { kaplanMeierCounts, kmMedianCiCounts, logRankCounts, logRankKCounts, applyCutoffCounts, survSubjects, toIncidence, benjaminiHochberg, type SurvCount } from "../../stats.ts";
 import type { ViewResult, LogRank, LogRankK } from "../../types.ts";
 import type { SurvivalCount, EndpointColumns } from "../../federation.ts";
@@ -138,7 +139,9 @@ export async function runSurvival(view: DocView, c: ViewRun): Promise<ViewResult
     const rows = countsFor(n);
     const ci = kmMedianCiCounts(rows);
     const total = vStudies.reduce((k, st) => k + sizeAt(n, st), 0);
-    return { cohort: n, ...kaplanMeierCounts(rows), medianCi: { lo: ci.lo, hi: ci.hi }, missing: total - survSubjects(rows) };
+    const missing = total - survSubjects(rows);
+    const withheld = isSmall(missing) && vStudies.some((st) => resolvers[st].instance.mode === "aggregate-only");
+    return { cohort: n, ...kaplanMeierCounts(rows), medianCi: { lo: ci.lo, hi: ci.hi }, ...(withheld ? {} : { missing }) };
   });
   const curves = display === "incidence" ? curvesRaw.map((c) => toIncidence(c)) : curvesRaw;
   // Two cohorts is the case the 2-arm log-rank test is defined for, matching the compare

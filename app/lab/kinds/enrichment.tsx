@@ -44,7 +44,7 @@ function EnrichmentBody({ v }: { v: DrawnResultOf<"enrichment"> }) {
       <DrawAtWidth draw={(width) => enrichmentChartsSvg(r, { width })} deps={[r]} />
       <PortalTable rows={r.rows} cols={cols} initialSort={{ key: "q" }} search={(g) => g.gene + " " + (g.cytoband || "")}
         filters={[{ label: "Significant only", test: (g) => g.q < 0.05 }]}
-        note={r.hidden ? r.hidden.toLocaleString() + " of " + r.tested.toLocaleString() + " genes tested have under " + r.minAltered + " altered samples and are not listed"
+        note={r.withheld ? r.withheld.toLocaleString() + " altered genes were not tested: too few samples in a group for an aggregate-only study to report" : r.hidden ? r.hidden.toLocaleString() + " of " + r.tested.toLocaleString() + " genes tested have under " + r.minAltered + " altered samples and are not listed"
           : r.tested > r.rows.length ? "the " + r.rows.length + " most significant of " + r.tested.toLocaleString() + " genes tested" : undefined} />
     </div>
   );

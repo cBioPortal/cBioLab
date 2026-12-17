@@ -14,10 +14,11 @@ export interface CompareCell {
    * (or the UI) tell "0% altered, fully assayed" apart from "0% altered because this whole type
    * was never assayed for this cohort's study". `any`/`anyPct` above combine all three, matching
    * the oncoprint's "any alteration" convention, and can look like a real negative result even
-   * when a whole type contributed zero because it was never checked.
+   * when a whole type contributed zero because it was never checked. Either is null when an
+   * aggregate-only study withholds it as too small a group.
    */
-  byType: { mutation: { profiled: number; altered: number }; cna: { profiled: number; altered: number };
-    structuralVariant: { profiled: number; altered: number } };
+  byType: { mutation: { profiled: number | null; altered: number | null }; cna: { profiled: number | null; altered: number | null };
+    structuralVariant: { profiled: number | null; altered: number | null } };
 }
 export interface CompareRow {
   gene: string; cells: CompareCell[]; pAny?: number; pDriver?: number;
