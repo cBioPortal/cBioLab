@@ -27,7 +27,8 @@ optional.
 | `STUDY_ALLOW` | — | study ids to serve, comma-separated: when set, every other study is excluded entirely. `STUDY_DENY` and the restricted-name rule still apply to the listed ones |
 | `STUDY_DENY` | — | study ids to exclude entirely, comma-separated |
 | `STUDY_ALLOW_RESTRICTED` | — | `1`: also serve studies named `…-consortium` or `private`, which are otherwise never routed. Only for a deployment entitled to them |
-| `AGGREGATE_ONLY_INSTANCES` / `AGGREGATE_ONLY_STUDIES` | — | connection ids (`a`, `b`) or study ids treated as aggregate-only: their patients are never listed, and views that need them are not drawn over them |
+| `AGGREGATE_ONLY_INSTANCES` / `AGGREGATE_ONLY_STUDIES` | — | connection ids (`a`, `b`) or study ids treated as aggregate-only: their patients are never listed, and views that need them are not drawn over them, except for groups an administrator grants a study at `/admin` |
+| `AGGREGATE_ONLY_MIN_COUNT` | — | the fewest patients such a study answers about (default 10): a smaller cohort is refused, a smaller count withheld ([AGGREGATE-ONLY.md](AGGREGATE-ONLY.md)) |
 
 ### Local mode (`npm run local`)
 
@@ -134,6 +135,13 @@ see the security notes below.
 | `LINK_URL_MAX` | `8000` | the query-string length (characters) past which a page stops writing its long URL parameters into its address, holds them in the tab's history and says so, offering Copy link ([LINKS.md](LINKS.md)); below 64 it is ignored |
 | `PUBLIC_ENV` | `EXAMPLES_URL,RESULTS_MAX_STUDIES,CROSS_STUDY_EXPRESSION,QUERY_PRODUCT_LIMIT,CBIOLAB_LOCAL,LINK_URL_MAX` | the variables written into the page for the browser, comma-separated. Read per request, so one image serves every deployment; a name that looks like a secret (`PASSWORD`, `SECRET`, `KEY`, `TOKEN`, `CREDENTIAL`) is refused |
 
+**Public environment variables** (`lib/public-env.ts`) — the ONE way a setting reaches the
+browser at run time: `PUBLIC_ENV` names them (its row above has the default; a value
+replaces that list, so one that adds a name repeats the rest), `app/_env/public-env.tsx`
+writes them into the page per request (`connection()`, inside the lab layout's Suspense), and a
+client reads them with `usePublicEnv()`. Not `NEXT_PUBLIC_*`, which a build bakes in for good;
+not a fetch. A secret-shaped name is refused (`test/public-env.test.ts`).
+
 ## The assistant (chat sidebar)
 
 | var | default | meaning |
@@ -153,6 +161,21 @@ sends it as the `X-Anthropic-Key` header of each `/api/chat` request; the server
 request only, never stores it, and masks it out of every error it logs or returns. It reaches Anthropic's
 API only (never Bedrock, a base URL or another provider), with `CHAT_MODEL` if that is set for
 `CHAT_PROVIDER=anthropic`, else Sonnet 5.5.
+
+The sidebar keeps a history of conversations in the browser's `localStorage` (key
+`cohortlab.chat.history`; `lib/chat-history.ts`), opened from the clock button in its header. It lists
+the latest 30 conversations, up to 100 messages each, as **text only**: the reader's questions and the
+assistant's replies, never what the tools returned. The live conversation stays in `sessionStorage`
+with its tool results, which the resume-after-reload path needs. **Nothing is deleted by the app**: a
+reader archives a conversation (one by one; there is no clear-all) and can restore it, and past 30 the
+oldest are archived, not dropped. Conversations stay until the browser's site data is cleared. The menu
+says when some were archived to keep the list to 30, and when the browser's storage is full or blocked.
+Two tabs of a browser share the history: a tab shows the other's changes as they are made, and its
+own next change starts from them.
+
+Where the assistant is on, the patient page also shows a **Summarize** button that puts a fixed prompt
+(`lib/summarize-prompt.ts`) to it in a new conversation; it has no setting of its own, so turning the
+assistant off removes it. What it sends is described in `DATA-BOUNDARY.md`, "Known limits".
 
 Bedrock reads AWS credentials through the standard chain, re-read on every request, so a
 refreshed credentials file needs no restart. The internal instance

@@ -28,11 +28,13 @@ function CompareCard({ ctx, v, vi }: CardProps) {
               {r.cells.map(c => {
                 const bt = c.byType;
                 const missing = bt && (["mutation", "cna", "structuralVariant"] as const)
-                  .filter(t => bt[t].profiled === 0 && (bt.mutation.profiled > 0 || bt.cna.profiled > 0 || bt.structuralVariant.profiled > 0));
+                  .filter(t => bt[t].profiled === 0 && [bt.mutation, bt.cna, bt.structuralVariant].some((x) => x.profiled !== 0));
                 const label = { mutation: "mutation", cna: "copy-number", structuralVariant: "structural-variant" };
-                const title = bt ? "mutation " + bt.mutation.altered + "/" + bt.mutation.profiled +
-                  " · copy-number " + bt.cna.altered + "/" + bt.cna.profiled +
-                  " · structural-variant " + bt.structuralVariant.altered + "/" + bt.structuralVariant.profiled +
+                const held = "withheld (too few patients)";
+                const of = (t: { profiled: number | null; altered: number | null }) => t.profiled === null ? held : (t.altered ?? held) + "/" + t.profiled;
+                const title = bt ? "mutation " + of(bt.mutation) +
+                  " · copy-number " + of(bt.cna) +
+                  " · structural-variant " + of(bt.structuralVariant) +
                   (missing && missing.length ? " — no " + missing.map(t => label[t]).join("/") + " data for this cohort's study" : "") : undefined;
                 return (
                   <td key={c.cohort} className="r tnum" data-tip={title}>

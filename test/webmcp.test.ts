@@ -11,6 +11,9 @@ const registered = new Map<string, any>();
   unregisterTool: (n: string) => registered.delete(n)
 } };
 
+// the reader whose tools these are has been granted no study (test/study-access.test.ts has one who was)
+globalThis.fetch = (async () => Response.json({ studies: [{ id: "s1", name: "s1" }] })) as typeof fetch;
+
 const { exposeTools } = await import("../lib/webmcp.ts");
 const { installLabTools } = await import("../app/lab/agent-tools.ts");
 const { analysisText } = await import("../lib/result-text.ts");

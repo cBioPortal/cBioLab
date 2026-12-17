@@ -21,6 +21,7 @@ import { SiteHeader } from "../../_ui/site-header.tsx";
 import { api } from "../../lab/api.ts";
 import type { ViewPageBody } from "../../../lib/api-schemas.ts";
 import { usePortalTools } from "../agent-tools.ts";
+import { SummarizeButton } from "../summarize-button.tsx";
 import { PatientHeader, usePatientRecord } from "../patient-header.tsx";
 import { CohortNav, navLink, useCohortPosition } from "../cohort-nav.tsx";
 import { navigationFromHash, navigationParams, patientHref, readNavigation, type CohortNavigation } from "../cohort-navigation.ts";
@@ -172,6 +173,7 @@ function PatientView({ study, patient, sample, nav, tab, note }: { study: string
     <PortalSummary eyebrow={sample ? "Sample" : "Patient"} title={sample || patient} study={study}
       detail={basics && <span>{basics.name}</span>}
       left={fresh?.left || []}
+      action={owned ? <SummarizeButton of={{ kind: sample ? "sample" : "patient", study, id: sample || owned }} /> : undefined}
       aside={nav && owned ? <CohortNav nav={nav} at={{ study, id: owned }} tab={tab} /> : undefined}>
       {record
         ? <PatientHeader record={record} study={study} sample={sample || null} hrefFor={(to) => hrefFor(study, to, nav, tab)} />

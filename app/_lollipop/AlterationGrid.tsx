@@ -40,23 +40,26 @@ function RowHead({ k, shown, onToggle, onOnly, tail }: { k: ImpactType; shown: b
   );
 }
 
-function Badge({ n, color, shown, onClick, title, label }: { n: number; color: string; shown: boolean; onClick: () => void; title: string; label: string }) {
+function Badge({ n, withheld, color, shown, onClick, title, label }: { n: number; withheld: number; color: string; shown: boolean; onClick: () => void; title: string; label: string }) {
   return (
     <button type="button" className={"lp-badge" + (shown ? "" : " off")} onClick={onClick} data-tip={title} aria-pressed={shown} aria-label={label}
       style={shown ? { background: color, borderColor: color } : { color, borderColor: color }}>
-      {n.toLocaleString()}
+      {n || !withheld ? n.toLocaleString() : "–"}
     </button>
   );
 }
 
+/** A count in words: with some of the gene's mutations withheld, none counted is not none there. */
+const rowsText = (n: number, withheld: number) => n || !withheld ? n.toLocaleString() + " mutation rows" : "none, or too few to report";
+
 /**
- * The grid for one tally. `of` names whose mutations they are (a comparison group) in each tooltip
+ * The grid for one tally. `withheld` is how many of the gene's mutations it leaves out as too rare to report. `of` names whose mutations they are (a comparison group) in each tooltip
  * and label; `note` is added to each tooltip (e.g. that a click acts on both groups).
  */
-export function AlterationGrid({ tally, classes, hide, onHide, of, note, annotated = true }: {
-  tally: Tally; classes: ImpactType[]; hide: Set<string>; onHide: (next: string[]) => void; of?: string; note?: string; annotated?: boolean;
+export function AlterationGrid({ tally, classes, hide, onHide, of, note, annotated = true, withheld = 0 }: {
+  tally: Tally; classes: ImpactType[]; hide: Set<string>; onHide: (next: string[]) => void; of?: string; note?: string; annotated?: boolean; withheld?: number;
 }) {
-  if (!annotated) return <TypeBadges tally={tally} classes={classes} hide={hide} onHide={onHide} of={of} note={note} />;
+  if (!annotated) return <TypeBadges tally={tally} classes={classes} hide={hide} onHide={onHide} of={of} note={note} withheld={withheld} />;
   const where = of ? " in " + of : "", tail = note ? "; " + note : "";
   const total = (c: Col) => classes.reduce((n, k) => n + tally[k][c], 0);
   const colCells = (c: Col) => classes.map((k) => cell(k, c));
@@ -74,8 +77,8 @@ export function AlterationGrid({ tally, classes, hide, onHide, of, note, annotat
             <span className="lp-head">
               <button type="button" className="lp-colname" onClick={() => onHide(toggled(hide, colCells(c)))}
                 data-tip={(colShown(c) ? "hide" : "show") + " every " + colWord(c) + tail}>{c === "driver" ? "Driver" : "VUS"}</button>
-              <Badge n={total(c)} color={c === "driver" ? "#000000" : "#696969"} shown={colShown(c)} onClick={() => onHide(toggled(hide, colCells(c)))}
-                title={(colShown(c) ? "hide" : "show") + " every " + colWord(c) + " (" + total(c).toLocaleString() + " mutation rows" + where + ")" + tail}
+              <Badge n={total(c)} withheld={withheld} color={c === "driver" ? "#000000" : "#696969"} shown={colShown(c)} onClick={() => onHide(toggled(hide, colCells(c)))}
+                title={(colShown(c) ? "hide" : "show") + " every " + colWord(c) + " (" + rowsText(total(c), withheld) + where + ")" + tail}
                 label={(c === "driver" ? "drivers" : "VUS") + " total" + where} />
               <button type="button" className="lp-only" onClick={() => only(colCells(c))} data-tip={"show only " + (c === "driver" ? "putative drivers" : "VUS") + tail}>only</button>
             </span>
@@ -92,8 +95,8 @@ export function AlterationGrid({ tally, classes, hide, onHide, of, note, annotat
                 const x = cell(k, col), on = !hide.has(x);
                 return (
                   <td key={col}>
-                    <Badge n={tally[k][col]} color={col === "driver" ? c.driver : c.vus} shown={on} onClick={() => onHide(toggled(hide, [x]))}
-                      title={(on ? "hide " : "show ") + c.label.toLowerCase() + " " + (col === "driver" ? "putative drivers" : "VUS") + " (" + tally[k][col].toLocaleString() + " mutation rows" + where + ")" + tail}
+                    <Badge n={tally[k][col]} withheld={withheld} color={col === "driver" ? c.driver : c.vus} shown={on} onClick={() => onHide(toggled(hide, [x]))}
+                      title={(on ? "hide " : "show ") + c.label.toLowerCase() + " " + (col === "driver" ? "putative drivers" : "VUS") + " (" + rowsText(tally[k][col], withheld) + where + ")" + tail}
                       label={c.label + " " + (col === "driver" ? "driver" : "VUS") + where} />
                   </td>);
               })}
@@ -105,8 +108,8 @@ export function AlterationGrid({ tally, classes, hide, onHide, of, note, annotat
 }
 
 /** One count per class, when nothing tells drivers from VUS: a badge shows or hides the class's mutations, "only" keeps just them. */
-function TypeBadges({ tally, classes, hide, onHide, of, note }: {
-  tally: Tally; classes: ImpactType[]; hide: Set<string>; onHide: (next: string[]) => void; of?: string; note?: string;
+function TypeBadges({ tally, classes, hide, onHide, of, note, withheld }: {
+  tally: Tally; classes: ImpactType[]; hide: Set<string>; onHide: (next: string[]) => void; of?: string; note?: string; withheld: number;
 }) {
   const where = of ? " in " + of : "", tail = note ? "; " + note : "";
   const rowCells = (k: ImpactType) => COLS.map((c) => cell(k, c));
@@ -122,8 +125,8 @@ function TypeBadges({ tally, classes, hide, onHide, of, note }: {
             <tr key={k}>
               <RowHead k={k} shown={shown} onToggle={() => onHide(toggled(hide, rowCells(k)))} onOnly={() => only(rowCells(k))} tail={tail} />
               <td>
-                <Badge n={n} color={c.driver} shown={shown} onClick={() => onHide(toggled(hide, rowCells(k)))}
-                  title={(shown ? "hide " : "show ") + c.label.toLowerCase() + " mutations (" + n.toLocaleString() + " mutation rows" + where + ")" + tail}
+                <Badge n={n} withheld={withheld} color={c.driver} shown={shown} onClick={() => onHide(toggled(hide, rowCells(k)))}
+                  title={(shown ? "hide " : "show ") + c.label.toLowerCase() + " mutations (" + rowsText(n, withheld) + where + ")" + tail}
                   label={c.label + where} />
               </td>
             </tr>);

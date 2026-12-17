@@ -185,7 +185,7 @@ export async function survivalLeftOutCaveat(ctx: ViewRun, months: string, status
   for (const { cohort: n, study: st, answer } of await askEachSite(ctx, ctx.resolvers, (n, _st, r) => hasViewAggregates(r)
     ? r.viewAggregate("survivalLeftOut:" + months, ctx.doc.cohorts[n], (cs, s, d) => survivalLeftOutSql(cs, s, d, months, status))
     : Promise.resolve(null))) {
-    if (!answer) { unknown.add(st); continue; }
+    if (!answer?.length) { unknown.add(st); continue; }
     const t = totals.get(n)!;
     t.noStatus += Number(answer[0]?.no_status || 0); t.noTime += Number(answer[0]?.no_time || 0);
   }

@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Checkbox } from "../_ui/checkbox";
 import { ErrorAlert } from "../_ui/error-alert.tsx";
 import { TB } from "../_ui/toolbar.ts";
+import { StudyAccess } from "./study-access.tsx";
 import type { SettingGroup, SettingRow, SettingsReport } from "../../lib/settings.ts";
 
 const GROUPS: { key: SettingGroup; title: string; about: string }[] = [
@@ -84,6 +85,8 @@ export default function AdminPage() {
             {busy === "cache" ? <Loader2 className="animate-spin" /> : <Trash2 />}Clear the cache
           </Button>
         </section>
+
+        <StudyAccess />
 
         <section className="admin-section" aria-labelledby="fed-h">
           <h2 id="fed-h">Federation settings</h2>

@@ -89,7 +89,7 @@ async function aggregate(kind: keyof typeof KINDS, opts: unknown, c = freshConn(
     handed.push(m);
     return "SELECT count() AS n FROM " + db + ".t WHERE " + JSON.stringify(study) + " != '' AND 1 IN (SELECT 1 FROM (" + cohortSql + "))";
   }, ...(opts === "absent" ? [] : [opts])];
-  const rows = await (r.viewAggregate as (...a: unknown[]) => Promise<unknown[]>)("v1", null, ...args);
+  const rows = await (r.viewAggregate as (...a: unknown[]) => Promise<unknown[]>)("attributeQuantile", null, ...args);
   return { c, handed, rows, checks: checksTo(c), logged: r.queries.map((q) => q.label) };
 }
 
@@ -102,7 +102,7 @@ describe("V1 viewAggregate hands build whether its statement may be materialized
         assert.deepEqual(a.handed, [false]);
         assert.equal(a.checks, 0, "no check was sent");
         assert.deepEqual(a.rows, [{ n: 7 }], "the statement ran");
-        assert.deepEqual(a.logged, ["v1"]);
+        assert.deepEqual(a.logged, ["attributeQuantile"]);
         // asked now, the connection sends its first check: nothing had been remembered for it
         sent.length = 0;
         assert.equal(await materializedCteSupported(a.c), true);

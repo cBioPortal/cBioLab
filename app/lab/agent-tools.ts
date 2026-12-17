@@ -12,6 +12,7 @@ import { exampleFeatures } from "../../lib/example-features.ts";
 import type { AnalysisDoc, AnalysisResult, CohortDef, ExploreResult, PartitionDef } from "../../lib/types.ts";
 import { withoutPartition, editSplits, splitKey } from "../../lib/partition-arms.ts";
 import { api } from "./api.ts";
+import { readersGrants, withoutGrantedStudies } from "../../lib/agent-access.ts";
 import { useEffect, useRef, useState } from "react";
 import { cohortHash } from "../../lib/cohort-hash.ts";
 
@@ -178,7 +179,7 @@ export function installLabTools(get: () => LabBridge): { webmcp: boolean; cleanu
       : { ...v, cohorts: [...(Array.isArray(v.cohorts) ? v.cohorts : []).filter((c: string) => !names.includes(c)), ...names] });
   };
 
-  const tools: AgentTool[] = [
+  const tools: AgentTool[] = withoutGrantedStudies([
     // ---- read --------------------------------------------------------------------------
     { name: "analysis_get_document", description: "The Analysis document on the page now (study, cohorts, views, title, notes, params), plus which tab is open, whether a run is in progress, and whether it is saved.",
       inputSchema: { type: "object", properties: {} },
@@ -442,7 +443,7 @@ export function installLabTools(get: () => LabBridge): { webmcp: boolean; cleanu
     { name: "open_tab", description: `Show one of the page's tabs: ${TABS.join(", ")}.`,
       inputSchema: { type: "object", required: ["tab"], properties: { tab: { type: "string", enum: TABS } } },
       run: async ({ tab }) => { if (!TABS.includes(tab)) throw new Error(`tab is one of ${TABS.join(", ")}`); get().goTab(tab); return `showing ${tab}`; } }
-  ];
+  ], () => readersGrants(api.studies), () => { const b = get(); return [b.doc, b.exploreStudies, b.doc.study || b.study, b.result?.involvedStudies, b.explore?.study, b.explore?.studies]; });
 
   const byName = (n: string) => (args: Json = {}) => tools.find((t) => t.name === n)!.run(args);
   return exposeTools("analysis", tools, {

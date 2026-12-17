@@ -2,6 +2,7 @@
 import { parseBody, OncoprintRequest } from "../../../lib/api-schemas.ts";
 import { cachedContract } from "../../../lib/next-cache.ts";
 import { withRequestCustomData } from "../../../lib/custom-data-server.ts";
+import { withReaderAccess } from "../../../lib/study-access-store.ts";
 import { packContract } from "../../../lib/oncoprint-binary";
 import { gzipSync } from "node:zlib";
 import { contractToSvg } from "../../../lib/oncoprint-svg";
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
     const sp = new URL(req.url).searchParams;
     // a provenance request is answered with the queries that built the (cached) contract
     const provenance = sp.get("provenance") === "1";
-    const contract = await withRequestCustomData(customData, () => cachedContract(spec, { provenance }), { refs: customRefs, req, uses: spec });
+    const contract = await withReaderAccess(req, spec, () => withRequestCustomData(customData, () => cachedContract(spec, { provenance }), { refs: customRefs, req, uses: spec }));
     const engineMs = Date.now() - t0;
     const fmt = sp.get("format");
     if (fmt === "svg" || fmt === "tsv") {

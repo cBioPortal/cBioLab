@@ -26,6 +26,7 @@ import { entityShortName } from "./profile-names.ts";
 import { upgradeDocument } from "./doc-version.ts";
 import { resolveCohortPercentiles } from "./cohort-percentile.ts";
 import { ATTR_NAME_RE, assertCustomDataPresent } from "./custom-data.ts";
+import { isPooledLabel, namedRefusal, WithheldError } from "./aggregate-only.ts";
 import { viewRunner } from "./views/index.ts";
 import { Untimed, type ViewRun, type RiskFitter, type EvaluatedCohort } from "./views/run.ts";
 import { overLimit } from "./views/shared.ts";
@@ -189,7 +190,8 @@ async function mergedDistribution(cohortName: string, def: CohortDef, studies: s
   const merged = new Map<string, number>();
   for (const s of perStudyStats) for (const { v, n } of (s?.values || [])) merged.set(v, (merged.get(v) || 0) + n);
   const partial = perStudyStats.some((s) => s?.distinct != null && s.distinct > (s.values || []).length);
-  return { kind: "cat", per, values: [...merged.entries()].map(([v, n]) => ({ v, n })), ...(partial ? { partial } : {}) };
+  // pooled values are no value of the attribute, so none can become an arm
+  return { kind: "cat", per, values: [...merged.entries()].filter(([v]) => !isPooledLabel(v)).map(([v, n]) => ({ v, n })), ...(partial ? { partial } : {}) };
 }
 
 /** The document's split tree, expanded into ordinary child cohorts (lib/cohort-partitions.ts);
@@ -462,7 +464,7 @@ async function runAnalysisIn(template: AnalysisDoc | TemplateDoc, opts: RunOpts 
          studies[0] !== docStudy ? " — in " + studies[0] : "")
     };
   };
-  for (const name of names) cohorts[name] = await evalCohortDef(doc.cohorts[name]);
+  for (const name of names) cohorts[name] = await evalCohortDef(doc.cohorts[name]).catch((e: unknown) => { throw namedRefusal(e, name); });
   // A locked cohort answers from its frozen samples; its definition is run beside them, so the
   // reader is told how far the data has moved since, never left to notice.
   const drift: Record<string, LockDrift> = {};
@@ -625,7 +627,10 @@ async function runAnalysisIn(template: AnalysisDoc | TemplateDoc, opts: RunOpts 
       page: opts.page, values: opts.values, table: opts.table, oncoprint: opts.oncoprint, riskFit: opts.riskFit };
     const runner = viewRunner(view.kind);
     if (runner) {
-      const out = await runner(view, run);
+      const out = await runner(view, run).catch((e: unknown) => {
+        if (!(e instanceof WithheldError)) throw e;
+        return plainResult(view.kind, { cohorts: vNames, error: e.message, participation: participationFor(vStudies, false) });
+      });
       // a refusal carries neither timing nor queries
       if (out instanceof Untimed) { views.push(out.result); continue; }
       views.push(out);
