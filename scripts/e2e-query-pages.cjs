@@ -29,7 +29,7 @@ async function main() {
 
   // the page in the portal's words (QueryContainer, CancerStudySelector, StudySelectorStats): its
   // heading and Help link, its count of samples (the study list's, unseparated), the buttons and
-  // their tips, the row's sample column, and the gene step's box (no OQL hint link: the OQL help tab is beside it)
+  // their tips (the count once, under the list, in samples and patients), the row's sample column, and the gene step's box (no OQL hint link: the OQL help tab is beside it)
   const wordsName = "the query page in cBioPortal's words, counting samples";
   try {
     const list = await (await fetch(BASE + "/api/studies")).json();
@@ -41,7 +41,9 @@ async function main() {
       const h2 = sec?.querySelector("h2")?.textContent, help = [...sec.querySelectorAll("a")].find((a) => /^Help/.test(a.textContent))?.href;
       const bar = sec?.querySelector(".sticky")?.innerText.replace(/\s+/g, " ").trim();
       const tips = [...sec.querySelectorAll(".querybygene, .exploreselected")].map((b) => b.getAttribute("data-tip"));
-      return { h2, help, bar, tips, col: sec?.querySelector(".study-head .pts")?.textContent };
+      return { h2, help, bar, tips, col: sec?.querySelector(".study-head .pts")?.textContent,
+        // the count is under the list alone, not beside the heading too
+        headCount: /studies? (selected|available)/.test(sec?.querySelector("h2")?.parentElement?.textContent || "") };
     });
     await page.getByRole("button", { name: "Deselect all" }).first().click();
     const empty = await page.evaluate(() => ({ bar: document.querySelector("section[aria-label='choose studies'] .sticky")?.innerText.replace(/\s+/g, " ").trim(),
@@ -51,8 +53,8 @@ async function main() {
       hint: [...d.querySelectorAll("a")].find((a) => /^Hint: Learn Onco Query Language/.test(a.textContent))?.href }));
     await page.keyboard.press("Escape");
     ok(wordsName, head.h2 === "Select Studies for Visualization & Analysis:" && head.help === "https://docs.cbioportal.org/user-guide/by-page/#homepage" &&
-      head.bar === "1 study selected (" + st.samples + " samples) Query By Gene OR Explore Selected Studies" && head.tips[0] === "Continue to query configuration" &&
-      head.col === "Samples" && new RegExp("^\\d+ studies available \\(\\d{" + String(st.samples).length + ",} samples\\)").test(empty.bar) &&
+      head.bar === "1 study selected (" + st.samples + " samples, " + st.patients + " patients) Deselect all Query By Gene OR Explore Selected Studies" && !head.headCount && head.tips[0] === "Continue to query configuration" &&
+      head.col === "Samples" && new RegExp("^\\d+ studies available \\(\\d{" + String(st.samples).length + ",} samples, \\d+ patients\\)").test(empty.bar) &&
       empty.tip === "Please select at least one study above" && gene.ph === "Enter HUGO Gene Symbols, Gene Aliases, or OQL" &&
       gene.hint === undefined, JSON.stringify({ head, empty, gene, samples: st?.samples }));
   } catch (e) { ok(wordsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
@@ -114,8 +116,8 @@ async function main() {
   } catch (e) { ok(quickName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the portal's frame (lib/portal-frame.ts, app/_ui/site-header.tsx; #518 design review): cBioPortal's
-  // header and links on every page, with the light/dark switch (a dark system shows the page dark),
-  // none of cBioLab's own pages or tools until ?labs=on (remembered in this browser, ?labs=off undoes
+  // header and links on every page (a dark system shows the page dark), none of cBioLab's own pages
+  // or tools (the light/dark switch, Copy link and the sign-in among them) until ?labs=on (remembered in this browser, ?labs=off undoes
   // it), no Example Queries column, and the GENIE notice
   const frameName = "the portal's frame: its header and links on every page, dark mode, cBioLab's own links only with ?labs=on (remembered, ?labs=off), ?saved= opening the manager, no Example Queries, the GENIE notice";
   try {
@@ -162,14 +164,14 @@ async function main() {
     const labLinks = ["studies", "examples", "paper reproductions", "hypothesis campaigns", "how we verify", "rationale"];
     ok(frameName, got.logo === "cBioPortal for Cancer Genomics" && logo.byteLength > 1000 &&
       JSON.stringify(labels) === JSON.stringify(want) && got.nav[0][1] === PORTAL + "/datasets" &&
-      got.toggle === 1 && got.theme === null && got.bg !== "rgb(255, 255, 255)" &&
+      got.toggle === 0 && on.toggle === 1 && got.theme === null && got.bg !== "rgb(255, 255, 255)" &&
       got.labs.length === 0 && got.own === 0 && got.examples === 0 &&
       JSON.stringify(other.nav.map((n) => n[0])) === JSON.stringify(want) && other.labs.length === 0 && other.own === 0 &&
       JSON.stringify(on.labs) === JSON.stringify(labLinks) && on.own === 2 && on.stored === "on" && !/labs=/.test(on.address) &&
       kept.labs.length === labLinks.length && off.labs.length === 0 && off.own === 0 && !/labs=/.test(off.address) &&
       savedOpen && savedDropped &&
       /^Looking for AACR Project GENIE, the largest public clinicogenomic cancer dataset\? It's available here\./.test(got.genie),
-      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, stored: on.stored, address: on.address }, kept: kept.labs.length, off: { labs: off.labs, address: off.address }, logo: logo.byteLength, savedOpen, savedDropped }));
+      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, toggle: on.toggle, stored: on.stored, address: on.address }, kept: kept.labs.length, off: { labs: off.labs, address: off.address }, logo: logo.byteLength, savedOpen, savedDropped }));
   } catch (e) { ok(frameName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the portal's Data type filter (lib/data-type-filter.ts): its rows with the studies and samples

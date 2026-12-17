@@ -150,16 +150,19 @@ function StudyChooserSkeleton({ className }: { className?: string }) {
 }
 
 /**
- * cBioPortal's count line (StudySelectorStats): "N studies available (M samples)", or "N studies
- * selected (M samples)" with Deselect all; its numbers as it writes them, without separators
+ * The count line under the study list, after cBioPortal's (StudySelectorStats): "N studies
+ * available (M samples, P patients)", or "N studies selected (M samples, P patients)" with Deselect
+ * all; its numbers as it writes them, without separators. The portal counts samples alone; both are
+ * shown here (JJ's design review, #518).
  */
 export function SelectionStats({ studies, selected, onClear, loading }: { studies: StudyInfo[]; selected: string[]; onClear?: () => void; loading?: boolean }) {
   if (loading) return <span data-tw className="skeleton inline-block h-4 w-56 align-middle" role="status" aria-label="counting studies" />;
   const st = selectionStats(studies, selected, "samples");
+  const pts = selectionStats(studies, selected, "patients").count;
   return (
     <span data-tw className="inline-flex flex-wrap items-baseline gap-x-2 text-md">
-      <span data-tip={"the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples; a sample in two studies counts twice"}>
-        <strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples)
+      <span data-tip={"the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples and patients; one in two studies counts twice"}>
+        <strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples, <strong className="tabular-nums">{pts}</strong> patients)
       </span>
       {onClear && st.verb === "selected" && <Button variant="link" size="inline" onClick={onClear}>Deselect all</Button>}
     </span>
