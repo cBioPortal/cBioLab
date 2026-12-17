@@ -376,7 +376,9 @@ async function main() {
     const UNREAD = "The query handed over by the Study View could not be read";
     /** set the key (or remove it, for null) on the app's origin, then load `path` afresh and wait for the study list */
     const handOver = async (raw, path) => {
-      await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      // set it from a page of the app's origin that does not read it (the logo): set from the homepage, that
+      // page's own first render could read and remove it before the reload, when it hydrates after this write
+      await page.goto(BASE + "/cbioportal_logo.png", { waitUntil: "domcontentloaded" });
       await page.evaluate((v) => (v === null ? localStorage.removeItem("legacyStudySubmission") : localStorage.setItem("legacyStudySubmission", v)), raw);
       await page.goto(BASE + path, { waitUntil: "domcontentloaded" });
       await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
