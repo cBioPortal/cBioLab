@@ -1,10 +1,10 @@
 // The homepage: choosing studies, its loading state, a study row's icons.
 async function homepage({ browser, ok, BASE }) {
   // The homepage, as cBioPortal's: choose studies (cancer types, data types, select all), then explore
-  // them or query them by gene in the page — the list folds into "Selected Studies: … [Modify]" with
-  // the form under it, whose Submit opens the Results page; a row's icons are the portal's (its summary
-  // opens that study alone in Explore). On the Results page, "Modify query" opens the flow in a dialog at the
-  // form, without Explore, starting from the page's genes, and the pencil by the genes opens that query directly.
+  // them or query them by gene in a modal whose Submit opens the Results page; a row's icons are the
+  // portal's (its summary opens that study alone in Explore). On the Results page, "Modify query" opens
+  // the flow in a dialog, without Explore, whose gene query starts from the page's genes, and the pencil
+  // by the genes opens that query directly.
   {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
     const page = await ctx.newPage();
@@ -46,20 +46,23 @@ async function homepage({ browser, ok, BASE }) {
       const rowSummary = await row.locator("a[aria-label^='study summary of']").getAttribute("href");
       await row.locator("button[aria-label^='study info for']").click();
       const rowTicked = await page.locator("label.study-row.sel", { hasText: "Firehose Legacy" }).count();
+      await page.keyboard.press("Escape");
       const dlg = page.locator("[role=dialog].gene-query-dialog");
       await query.click();
-      const form = page.locator(".gene-query-form");
-      const title = (await page.locator(".selected-studies").innerText()).replace(/\s+/g, " ");
-      await form.locator("textarea").fill("KRAS: MUT\nBRAF");
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll(".gene-query-form button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
-      await form.getByRole("button", { name: "Submit Query" }).click();
+      const title = await dlg.getByRole("heading").first().innerText();
+      await dlg.locator("textarea").fill("KRAS: MUT\nBRAF");
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      await dlg.getByRole("button", { name: "Submit Query" }).click();
       await page.waitForURL(/\/portal\/results\?/, { timeout: 60000 });
       const q = new URL(page.url()).searchParams;
       await page.waitForFunction(() => document.querySelector(".viewcard") && !document.querySelector(".viewcard[aria-busy]"), null, { timeout: 240000 });
       await page.getByRole("button", { name: "Modify query" }).click();
       const modify = page.locator("[role=dialog].modifyquerydialog");
-      const again = await modify.locator(".gene-query-form textarea").inputValue({ timeout: 60000 });
+      await modify.locator("button.querybygene").click();
+      const again = await dlg.locator("textarea").inputValue();
       const modifyExplore = await modify.locator(".exploreselected").count();
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached" });
       await page.keyboard.press("Escape");
       await modify.waitFor({ state: "detached" });
       await page.locator("button.editgenes").click();
@@ -67,7 +70,7 @@ async function homepage({ browser, ok, BASE }) {
       ok(name, res.status() === 200 && landed === "/" &&
         empty.disabled && /select at least one study/.test(empty.why || "") && byType < all && byData < all && byData === rnaStudies && picked >= 1 &&
         /^\/lab\?tab=explore&study=/.test(explore || "") && rowSummary === "/lab?tab=explore&study=brca_tcga" && rowTicked === 0 &&
-        /^Selected Studies: Modify Colorectal .*\(\d+ total samples\)$/.test(title.trim()) && q.get("study") === "coadread_tcga_pub" && q.get("genes") === "KRAS: MUT\nBRAF" && again === "KRAS: MUT\nBRAF" &&
+        /^Query Colorectal/.test(title) && q.get("study") === "coadread_tcga_pub" && q.get("genes") === "KRAS: MUT\nBRAF" && again === "KRAS: MUT\nBRAF" &&
         modifyExplore === 0 && pencilGenes === "KRAS: MUT\nBRAF" && pencilTitle === "Edit genes",
         JSON.stringify({ status: res.status(), landed, empty, rows: [all, byType, byData, rnaStudies], picked, explore, rowSummary, rowTicked, title, results: [q.get("study"), q.get("genes")], again, modifyExplore, pencilGenes, pencilTitle }));
     } catch (e) {
@@ -77,7 +80,7 @@ async function homepage({ browser, ok, BASE }) {
     await ctx.close();
   }
 
-  // The query form's profiles and case set, as cBioPortal's query page has them: the portal's
+  // The query dialog's profiles and case set, as cBioPortal's query page has them: the portal's
   // default profiles and the case set that follows them, mRNA's radios and z-score threshold, a
   // user-defined list whose unknown ids are refused in the portal's words, and the Results page
   // naming what was chosen — its Modify query starting from the same choice.
@@ -86,12 +89,12 @@ async function homepage({ browser, ok, BASE }) {
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", e => errors.push("pageerror: " + e.message));
-    const name = "query form: genomic profiles and case set change what the Results page asks for";
+    const name = "query dialog: genomic profiles and case set change what the Results page asks for";
     try {
       await page.goto(BASE + "/?studies=brca_tcga", { waitUntil: "domcontentloaded" });
       await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
-      const dlg = page.locator(".gene-query-form");
-      for (let i = 0; i < 10 && !(await dlg.count()); i++) { await page.locator("button.querybygene").click(); await page.waitForTimeout(1000); }
+      await page.locator("button.querybygene").click();
+      const dlg = page.locator("[role=dialog].gene-query-dialog");
       const panel = dlg.locator("[data-test=queryOptions]");
       const caseSet = panel.locator("[data-test=caseSetSelector]");
       await caseSet.filter({ hasText: /\(\d+\)/ }).waitFor({ timeout: 60000 });
@@ -108,7 +111,7 @@ async function homepage({ browser, ok, BASE }) {
       await panel.getByLabel("Enter case IDs").fill("TCGA-A1-A0SB-01 TCGA-A1-A0SD-01 NOT-A-SAMPLE");
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53");
       const submit = dlg.getByRole("button", { name: "Submit Query" });
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll(".gene-query-form button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
       await submit.click();
       const alert = dlg.locator("[role=alert]");
       await alert.waitFor({ timeout: 60000 });
@@ -122,6 +125,7 @@ async function homepage({ browser, ok, BASE }) {
       await page.waitForFunction(() => /of 2 queried patients altered/.test(document.querySelector("main")?.innerText || ""), null, { timeout: 180000 });
       const said = await summary.innerText();
       await page.getByRole("button", { name: "Modify query" }).click();
+      await page.locator("[role=dialog].modifyquerydialog button.querybygene").click();
       await page.waitForFunction(() => (document.querySelector("[data-test=CustomCaseSetInput]")?.value || "").includes("TCGA-A1-A0SD-01"), null, { timeout: 60000 });
       const back = { set: await dlg.locator("[data-test=caseSetSelector]").innerText(), cna: await dlg.getByRole("checkbox", { name: /GISTIC/ }).isChecked() };
       ok(name, start.mut && start.cna && /^Samples with mutation and CNA data \(963\)$/.test(start.set) && /^Samples with mutation data \(982\)$/.test(mutOnly) && z === "2.0" &&
@@ -135,21 +139,21 @@ async function homepage({ browser, ok, BASE }) {
     // several PanCancer Atlas studies: mRNA is offered (CROSS_STUDY_EXPRESSION's default), each study reading the chosen
     // profile where it holds it; an EXP typed into the genes is refused in the portal's words. 49 of 128 is cbioportal.org's
     // count for this query (acc holds no ref_normal profile, so only chol's expression counts)
-    const across = "query form: mRNA across PanCancer studies, read where each study holds the profile; a typed EXP refused";
+    const across = "query dialog: mRNA across PanCancer studies, read where each study holds the profile; a typed EXP refused";
     try {
       await page.goto(BASE + "/?studies=acc_tcga_pan_can_atlas_2018,chol_tcga_pan_can_atlas_2018", { waitUntil: "domcontentloaded" });
       await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
-      const dlg = page.locator(".gene-query-form");
-      // a click before the page answers clicks opens nothing: ask again until the form is up
+      const dlg = page.locator("[role=dialog].gene-query-dialog");
+      // a click before the page answers clicks opens nothing: ask again until the dialog is up
       for (let i = 0; i < 10 && !(await dlg.count()); i++) { await page.locator("button.querybygene").click(); await page.waitForTimeout(1000); }
       const panel = dlg.locator("[data-test=queryOptions]");
       await panel.getByRole("checkbox", { name: "mRNA Expression" }).waitFor({ timeout: 60000 });
       await panel.getByRole("radio", { name: /relative to normal samples/ }).click();
       const submit = dlg.getByRole("button", { name: "Submit Query" });
-      const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll(".gene-query-form button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
       // refused as it is typed, before Submit (the portal's submitError disables its Submit the same way)
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53: EXP>2");
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll(".gene-query-form button")].find((x) => x.textContent === "Submit Query");
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query");
         return b && b.disabled && /EXP command/.test(b.getAttribute("data-tip") || ""); }, null, { timeout: 60000 });
       const refused = await submit.getAttribute("data-tip");
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53");
@@ -166,15 +170,15 @@ async function homepage({ browser, ok, BASE }) {
     } catch (e) {
       ok(across, false, String(e.message).split("\n")[0].slice(0, 200));
     }
-    // The form's layout: three numbered steps in the portal's order, each in a well of its own (a
-    // tone apart from the card's, none overlapping the next), the profile rows close together. And
+    // The dialog's layout: three numbered steps in the portal's order, each in a well of its own (a
+    // tone apart from the dialog's, none overlapping the next), the profile rows close together. And
     // studies of different reference genomes (brca_tcga hg19 + aml_target_gdc hg38, neither PanCancer):
-    // the portal's warning word for word in the form and on the Results page, and no mRNA or protein
-    const layout = "query form: three steps in wells; hg19 + hg38 studies are warned of, and offer no mRNA";
+    // the portal's warning word for word in the dialog and on the Results page, and no mRNA or protein
+    const layout = "query dialog: three steps in wells; hg19 + hg38 studies are warned of, and offer no mRNA";
     try {
       await page.goto(BASE + "/?studies=brca_tcga,aml_target_gdc", { waitUntil: "domcontentloaded" });
       await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
-      const dlg = page.locator(".gene-query-form");
+      const dlg = page.locator("[role=dialog].gene-query-dialog");
       for (let i = 0; i < 10 && !(await dlg.count()); i++) { await page.locator("button.querybygene").click(); await page.waitForTimeout(1000); }
       const panel = dlg.locator("[data-test=queryOptions]");
       await panel.locator("[data-test=caseSetSelector]").filter({ hasText: /\(\d+\)/ }).waitFor({ timeout: 60000 });
@@ -182,13 +186,12 @@ async function homepage({ browser, ok, BASE }) {
         const steps = [...d.querySelectorAll("[data-test^=queryStep]")];
         const wells = steps.map((s) => s.closest("section"));
         const tone = (e) => getComputedStyle(e).backgroundColor;
-        const card = d.closest("section") || d;
         const boxes = wells.map((w) => w && w.getBoundingClientRect());
         const rows = [...d.querySelectorAll("[data-test=molecularProfileSelector] label")].map((l) => l.getBoundingClientRect().top);
         return {
           labels: steps.map((s) => s.querySelector("h3")?.textContent),
           numbers: steps.map((s) => s.firstElementChild?.textContent),
-          walled: wells.every((w) => w && tone(w) !== tone(card)),
+          walled: wells.every((w) => w && tone(w) !== tone(d)),
           apart: boxes.every((b, i) => b && (i === 0 || boxes[i - 1].bottom <= b.top)),
           pitch: Math.max(0, ...rows.slice(1).map((t, i) => t - rows[i])),
           kinds: [...d.querySelectorAll("[data-test=molecularProfileSelector] [data-test]")].map((x) => x.getAttribute("data-test")),
@@ -197,7 +200,7 @@ async function homepage({ browser, ok, BASE }) {
       const notes = await panel.locator(":scope > p").allInnerTexts();
       const WARN = "You are combining studies with molecular data based on both GRCh37/hg19 and GRCh38/hg38. This is not fully supported yet. Please double check your findings";
       await dlg.locator("textarea[aria-label='OQL query']").fill("TP53");
-      await page.waitForFunction(() => { const b = [...document.querySelectorAll(".gene-query-form button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=dialog].gene-query-dialog button")].find((x) => x.textContent === "Submit Query"); return b && !b.disabled; }, null, { timeout: 60000 });
       await dlg.getByRole("button", { name: "Submit Query" }).click();
       await page.waitForURL(/\/portal\/results\?/, { timeout: 60000 });
       await page.locator("[data-test=queryOptionsSummary]").waitFor({ timeout: 120000 });
@@ -209,7 +212,7 @@ async function homepage({ browser, ok, BASE }) {
     } catch (e) {
       ok(layout, false, String(e.message).split("\n")[0].slice(0, 200));
     }
-    ok("query form options: no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+    ok("query dialog options: no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
     await ctx.close();
   }
 

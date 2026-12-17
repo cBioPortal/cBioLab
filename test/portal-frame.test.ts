@@ -1,11 +1,10 @@
 // The portal's page frame (lib/portal-frame.ts): PORTAL_URL read as the frame's base, addresses on
-// the portal, the header's links and the right column's Example Queries, as cbioportal.org draws them.
+// the portal and the header's links, as cbioportal.org draws them. (Its right column of Example
+// Queries is not drawn: #518 design review.)
 // Legacy source: cbioportal-frontend master 704c8ba —
 //   src/appShell/App/PortalHeader.tsx tabs() (the header's links, each hidden by a server setting);
 //   src/config/serverConfigDefaults.ts (skin_documentation_news: 'https://docs.cbioportal.org/news/';
 //     config.ts 378 replaces a .md value with it);
-//   src/shared/components/rightbar/RightBar.tsx getExampleSection (lines 259-339: "Example Queries",
-//     ten links relative to the portal);
 //   src/shared/components/query/QueryContainer.tsx (the AACR GENIE notice, shown only when
 //     isPublicPortal, i.e. app_name public-portal).
 // cbioportal.org's /config_service (read 2026-12-16): skin_show_r_matlab_tab: false,
@@ -18,7 +17,6 @@ import {
   portalHref,
   isPublicPortal,
   portalNav,
-  portalExampleQueries,
   homepageBlurb,
 } from "../lib/portal-frame.ts";
 
@@ -114,48 +112,6 @@ describe("portal frame: the header's links", () => {
     assert.ok(!labels.includes("Chat"));
     assert.ok(!labels.includes("Donate"));
     assert.equal(nav.find((l) => l.label === "Data Sets")?.href, "https://genie.cbioportal.org/datasets");
-  });
-});
-
-describe("portal frame: Example Queries", () => {
-  test("E1 the default portal's labels, in order", () => {
-    assert.deepEqual(
-      portalExampleQueries(PORTAL_DEFAULT).map((l) => l.label),
-      [
-        "Primary vs. metastatic prostate cancer",
-        "RAS/RAF alterations in colorectal cancer",
-        "BRCA1 and BRCA2 mutations in ovarian cancer",
-        "POLE hotspot mutations in endometrial cancer",
-        "TP53 and MDM2/4 alterations in GBM",
-        "PTEN mutations in GBM in text format",
-        "Patient view of an endometrial cancer case",
-        "All TCGA Pan-Cancer",
-        "MSK-IMPACT clinical cohort, Zehir et al. 2017",
-        "Histone mutations across cancer types",
-      ],
-    );
-  });
-  test("E2 the default portal's hrefs", () => {
-    const qs = portalExampleQueries(PORTAL_DEFAULT);
-    for (const q of qs) assert.ok(q.href.startsWith("https://www.cbioportal.org/"), q.href);
-    assert.equal(qs[0].href, "https://www.cbioportal.org/comparison/mutations?sessionId=5cf89323e4b0ab413787436c");
-    const href = (label: string) => qs.find((q) => q.label === label)?.href;
-    assert.equal(href("MSK-IMPACT clinical cohort, Zehir et al. 2017"), "https://www.cbioportal.org/study?id=msk_impact_2017");
-    assert.equal(
-      href("Patient view of an endometrial cancer case"),
-      "https://www.cbioportal.org/patient?studyId=ucec_tcga_pub&caseId=TCGA-BK-A0CC",
-    );
-    const pan = href("All TCGA Pan-Cancer");
-    const prefix = "https://www.cbioportal.org/study?id=";
-    assert.ok(pan?.startsWith(prefix), String(pan));
-    const ids = pan!.slice(prefix.length).split(",");
-    assert.equal(ids.length, 32);
-    for (const id of ids) assert.ok(id.includes("pan_can_atlas_2018"), id);
-  });
-  test("E3 another portal's Example Queries are on that portal", () => {
-    for (const q of portalExampleQueries("http://localhost:8080")) {
-      assert.ok(q.href.startsWith("http://localhost:8080/"), q.href);
-    }
   });
 });
 
