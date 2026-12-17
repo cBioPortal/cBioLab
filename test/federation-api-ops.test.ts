@@ -115,12 +115,12 @@ describe("aggregates", () => {
 
   test("an aggregate-only study answers the same counts; the timeline aggregates come back under their own keys", async () => {
     on(/AS patients/, [{ patients: 3, samples: 3 }]);
-    on(/AS interval_events|interval_events/, [{ et: "TREATMENT", pts: 2, events: 5, days: 30, first_day: 0, last_day: 29, interval_events: 1 }]);
-    on(/AS label/, [{ k: "AGENT", label: "Agent", pts: 2, values: 3 }]);
+    on(/AS interval_events|interval_events/, [{ et: "TREATMENT", pts: 20, events: 50, days: 30, first_day: 0, last_day: 29, interval_events: 1 }]);
+    on(/AS label/, [{ k: "AGENT", label: "Agent", pts: 20, values: 3 }]);
     const body = ok(await answerFederation("aggregates", { study: "agg_s", cohort: OQL, timelineSpan: true, sequenceKeys: "TREATMENT" }));
     assert.match(body.instance, /aggregate-only/);
-    assert.deepEqual(body.timelineSpan, [{ eventType: "TREATMENT", patients: 2, events: 5, days: 30, firstDay: 0, lastDay: 29, intervalEvents: 1 }]);
-    assert.deepEqual(body.sequenceKeys, [{ key: "AGENT", label: "Agent", patients: 2, values: 3 }]);
+    assert.deepEqual(body.timelineSpan, [{ eventType: "TREATMENT", patients: 20, events: 50, days: 30, firstDay: 0, lastDay: 29, intervalEvents: 1 }]);
+    assert.deepEqual(body.sequenceKeys, [{ key: "AGENT", label: "Agent", patients: 20, values: 3 }]);
   });
 
   test("a study that treats its schema as sensitive (FEDERATION_HIDE_SQL=1) answers without its SQL", async () => {

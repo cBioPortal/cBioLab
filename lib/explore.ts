@@ -133,6 +133,8 @@ async function resolveCohort(
 const GENE_FACET_LIMIT = 6;
 import { isClinicalLeaf } from "./types.ts";
 import { finiteSql } from "./sql-number.ts";
+import { isAggregateOnly } from "./aggregate-only.ts";
+import { assertExploredAlone, withholdExplore } from "./explore-withhold.ts";
 import { chartBinSettings, chartOrder, chartPriority } from "./study-view-config.ts";
 import { gisticQValues, withQValues } from "./study-view-gene-tables.ts";
 
@@ -169,7 +171,7 @@ export interface ExploreArgs {
  * which is how a federated request keeps all its studies in a single context.
  */
 export function buildExplore(args: ExploreArgs): Promise<ExploreResult> {
-  return ensureChContext(() => buildExploreOne(args));
+  return ensureChContext(async () => withholdExplore(await buildExploreOne(args), [{ study: args.study, db: (args.conn || PRIMARY).db }]));
 }
 
 async function buildExploreOne(args: ExploreArgs): Promise<ExploreResult> {
@@ -962,7 +964,11 @@ export interface ExploreFederatedArgs {
 
 /** One context for the whole federated request, so pass 2 can still see pass 1's cohorts. */
 export function buildExploreFederated(args: ExploreFederatedArgs): Promise<ExploreResult> {
-  return ensureChContext(async () => withSampleLevel(await conflictingLevels(args.studies, args.connByStudy), () => buildExploreFederatedInner(args)));
+  const held = args.studies.map((s) => ({ study: s, db: (args.connByStudy?.get(s) || PRIMARY).db }));
+  return ensureChContext(async () => {
+    assertExploredAlone(held);
+    return withSampleLevel(await conflictingLevels(args.studies, args.connByStudy), async () => withholdExplore(await buildExploreFederatedInner(args), held));
+  });
 }
 
 /**
@@ -1274,6 +1280,8 @@ const SCAN_MIN_GROUPS = 3;
 async function scanDraft(g: ConnGroup, draft: CohortDef, ctx: DefCtx): Promise<Scan | null> {
   const drafted = draftedClinical(draft);
   // EXPLORE_SCAN=off counts chart by chart, for comparing the two (docs/ENVIRONMENT.md)
+  // an aggregate-only study's draft is counted as one compiled cohort, which carries its minimum: the scan combines smaller parts itself
+  if (g.studies.some((s) => isAggregateOnly(s, g.conn.db))) return null;
   if (process.env.EXPLORE_SCAN === "off" || drafted.length > SCAN_MAX_ATTRS || !inChContext()) return null;
   const { conn, studies } = g, db = conn.db;
   const m = drafted.length;
