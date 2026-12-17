@@ -429,8 +429,9 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
 - **The homepage (`/`, `app/_home/`)** — cBioPortal's, in its words and with its sample counts
   (`lib/study-selection-stats.ts`): choose studies, then **Query By Gene** (the gene query dialog,
   whose Submit Query opens the Results page) OR **Explore Selected Studies** (the lab's Explore,
-  `/lab?tab=explore&study=a,b`). Its gene box offers the portal's example gene lists (`lib/example-gene-lists.ts`) and speaks as the portal's does (`lib/gene-validation.ts`:
-  "Invalid gene symbols." with a bubble per symbol, invalid OQL, Submit's refusals), and one study's
+  `/lab?tab=explore&study=a,b`). Its gene box offers the portal's example gene lists (`lib/example-gene-lists.ts`), refuses Submit in the portal's words (`lib/gene-validation.ts`:
+  invalid symbols, invalid OQL, an empty box), and each line of its check pane fixes its own symbols
+  in a click (a symbol not found removed, an alias or an ambiguous one replaced by the symbol picked), and one study's
   OQL naming data the study lacks is refused in the portal's words (`resolveQuery`). The pages it
   opens are cBioLab's; their "Open in cBioPortal" button opens the same query and tab on today's
   cBioPortal for comparison (`lib/legacy-link.ts`). One study chooser serves it, Explore's picker and

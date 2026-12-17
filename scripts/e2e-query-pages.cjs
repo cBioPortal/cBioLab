@@ -1,6 +1,6 @@
 // The homepage's query page in cBioPortal's words (issue #518): its heading, counts, buttons and
-// their tips, the gene step's box and OQL hint, and the gene box's line (GeneSymbolValidatorMessage)
-// with the bubbles that fix a symbol, and the example gene lists over the box. scripts/gate.sh runs it against the e2e server; on its own:
+// their tips, the gene step's box, Submit's refusals in the portal's words, and the check pane's
+// buttons that fix a symbol on its own line, and the example gene lists over the box. scripts/gate.sh runs it against the e2e server; on its own:
 //   E2E_PORT=3110 node scripts/e2e-query-pages.cjs
 // The study: E2E_PORTAL_STUDY (default brca_tcga).
 const { launch } = require("../e2e-browser.cjs");
@@ -28,7 +28,7 @@ async function main() {
 
   // the page in the portal's words (QueryContainer, CancerStudySelector, StudySelectorStats): its
   // heading and Help link, its count of samples (the study list's, unseparated), the buttons and
-  // their tips, the row's sample column, and the gene step's box and OQL hint
+  // their tips, the row's sample column, and the gene step's box (no OQL hint link: the OQL help tab is beside it)
   const wordsName = "the query page in cBioPortal's words, counting samples";
   try {
     const list = await (await fetch(BASE + "/api/studies")).json();
@@ -53,38 +53,39 @@ async function main() {
       head.bar === "1 study selected (" + st.samples + " samples) Query By Gene OR Explore Selected Studies" && head.tips[0] === "Continue to query configuration" &&
       head.col === "Samples" && new RegExp("^\\d+ studies available \\(\\d{" + String(st.samples).length + ",} samples\\)").test(empty.bar) &&
       empty.tip === "Please select at least one study above" && gene.ph === "Enter HUGO Gene Symbols, Gene Aliases, or OQL" &&
-      gene.hint === "https://docs.cbioportal.org/user-guide/by-page/#oql", JSON.stringify({ head, empty, gene, samples: st?.samples }));
+      gene.hint === undefined, JSON.stringify({ head, empty, gene, samples: st?.samples }));
   } catch (e) { ok(wordsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // the gene box's line, as the portal's GeneSymbolValidatorMessage: invalid symbols with a bubble
-  // each (an alias replaced, a symbol not found removed, by a click), invalid OQL with the way to it,
-  // Submit refused in the portal's words; GAIN, which the portal reads and cBioLab's pages refuse,
-  // has its symbols checked all the same, and Submit says why it is refused
-  const validatorName = "the gene box says what is wrong in cBioPortal's words, and its bubbles fix it";
+  // the check pane: each line with a symbol the portal would not take fixes it in a click (an alias
+  // replaced by its official symbol, a symbol not found removed), Submit refused in the portal's words
+  // meanwhile, and for invalid OQL; GAIN, which the portal reads and cBioLab's pages refuse, has its
+  // symbols checked all the same, and Submit says why it is refused
+  const validatorName = "the check pane's lines fix their own symbols, and Submit says what is wrong in cBioPortal's words";
   try {
     await open([STUDY]);
     const box = dlg.locator("textarea[aria-label='OQL query']");
-    const line = dlg.locator("[data-test=geneValidator]");
-    const say = async (want) => { await page.waitForFunction((w) => (document.querySelector("[role=dialog] [data-test=geneValidator]")?.textContent || "").includes(w), want, { timeout: 60000 }); };
+    const pane = dlg.locator("[data-test=geneCheck]");
     const submitTip = () => dlg.evaluate((d) => [...d.querySelectorAll("button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip"));
+    const tipIs = async (want) => { await page.waitForFunction((w) => [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") === w, want, { timeout: 60000 }); };
     const seen = {};
     await box.fill(""); seen.empty = await submitTip();
-    await box.fill("TP53 P53 NOTAGENE"); await say("Invalid gene symbols.");
-    seen.invalid = [await line.innerText(), await submitTip()];
-    await line.locator("button", { hasText: "P53: TP53" }).click(); await page.waitForFunction(() => document.querySelector("[role=dialog] textarea[aria-label='OQL query']").value === "TP53 TP53 NOTAGENE", null, { timeout: 10000 });
-    await line.locator("button", { hasText: "NOTAGENE" }).click(); await say("All gene symbols are valid.");
+    await box.fill("TP53 P53 NOTAGENE");
+    await pane.getByRole("button", { name: "Remove NOTAGENE" }).waitFor({ timeout: 60000 });
+    await tipIs("Please edit the gene symbols."); seen.invalid = await submitTip();
+    await pane.getByRole("button", { name: "Use TP53 for P53" }).click();
+    await page.waitForFunction(() => document.querySelector("[role=dialog] textarea[aria-label='OQL query']").value === "TP53 TP53 NOTAGENE", null, { timeout: 10000 });
+    await pane.getByRole("button", { name: "Remove NOTAGENE" }).click();
     seen.fixed = await box.inputValue();
-    await box.fill("KRAS\nTP53: FOO("); await say("Cannot validate gene symbols because of invalid OQL.");
-    await page.waitForFunction(() => !/^waiting/.test([...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") || "waiting"), null, { timeout: 60000 });
-    seen.oql = await submitTip();
-    await dlg.getByRole("button", { name: "Click to highlight error" }).click();
-    seen.selected = await box.evaluate((t) => t.value.slice(t.selectionStart, t.selectionEnd));
-    await box.fill("KRAS: GAIN"); await say("All gene symbols are valid.");
+    seen.validator = await dlg.locator("[data-test=geneValidator]").count();
+    await box.fill("KRAS\nTP53: FOO(");
+    await tipIs("Cannot validate gene symbols because of invalid OQL."); seen.oql = await submitTip();
+    await box.fill("KRAS: GAIN");
+    await page.waitForFunction(() => /GAIN/.test([...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") || ""), null, { timeout: 60000 });
     seen.gain = await submitTip();
     await page.keyboard.press("Escape");
-    ok(validatorName, seen.empty === "Please enter one or more gene symbols." && /^Invalid gene symbols\.\s*P53: TP53\s*NOTAGENE$/.test(seen.invalid[0].trim()) &&
-      seen.invalid[1] === "Please edit the gene symbols." && seen.fixed === "TP53 TP53" && seen.oql === "Cannot validate gene symbols because of invalid OQL." &&
-      seen.selected === "TP53: FOO(" && /GAIN/.test(seen.gain || ""), JSON.stringify(seen));
+    ok(validatorName, seen.empty === "Please enter one or more gene symbols." && seen.invalid === "Please edit the gene symbols." &&
+      seen.fixed === "TP53 TP53" && seen.validator === 0 && seen.oql === "Cannot validate gene symbols because of invalid OQL." &&
+      /GAIN/.test(seen.gain || ""), JSON.stringify(seen));
   } catch (e) { ok(validatorName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the example gene lists over the box (GeneSetSelector): "User-defined List" and the portal's 34;

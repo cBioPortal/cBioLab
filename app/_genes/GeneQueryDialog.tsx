@@ -17,8 +17,7 @@ import { checkGeneQuery, replaceSymbol, OQL_HELP, OQL_REFUSED, type GeneQueryMod
 import type { GeneCheck, GeneHit, GeneSetHit } from "../../lib/genes.ts";
 import { api } from "../lab/api.ts";
 import { useGeneLists, type GeneList } from "./gene-lists.ts";
-import { LegacyGeneValidator } from "./legacy-validator.tsx";
-import { legacyGeneValidation, legacyGeneProblem, removeSymbol } from "../../lib/gene-validation.ts";
+import { legacyGeneValidation, legacyGeneProblem, removeSymbol, suggestionTip } from "../../lib/gene-validation.ts";
 import { isRefusedOql } from "../../lib/oql-parse.ts";
 import { exampleGeneLists, geneListOptions, selectedGeneList } from "../../lib/example-gene-lists.ts";
 import { Choice } from "../_ui/choice.tsx";
@@ -110,9 +109,8 @@ export function GeneQueryDialog(p: GeneQueryDialogProps) {
   );
 }
 
-/** what cBioPortal's query page says in its empty gene box, and where its OQL hint goes (GeneSetSelector, OQLTextArea) */
+/** what cBioPortal's query page says in its empty gene box (GeneSetSelector, OQLTextArea) */
 export const PORTAL_GENES_PLACEHOLDER = "Enter HUGO Gene Symbols, Gene Aliases, or OQL";
-export const OQL_DOCS = "https://docs.cbioportal.org/user-guide/by-page/#oql";
 
 const PLACEHOLDER: Record<GeneQueryMode, string> = {
   oql: "KRAS: MUT\nBRAF: V600E\nCDKN2A: HOMDEL",
@@ -248,13 +246,6 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked) onSubmit?.(); }}
               aria-label={mode === "oql" ? "OQL query" : "gene list"} placeholder={placeholder ?? PLACEHOLDER[mode] + (groups ? " [\"RTK\" EGFR ERBB2 MET]" : "")}
               className="min-h-36 bg-paper font-mono text-md md:text-md" />
-            {legacy && <LegacyGeneValidator v={legacy}
-              onHighlight={() => {
-                if (legacy.state !== "oql") return;
-                const bad = check.entries[legacy.entry].text, at = text.indexOf(bad);
-                if (at >= 0) { area.current?.focus(); area.current?.setSelectionRange(at, at + bad.length); }
-              }}
-              onReplace={(a, h) => setText((t) => replaceSymbol(t, a, h))} onRemove={(a) => setText((t) => removeSymbol(t, a))} />}
             {/* every entry as it reads */}
             <div className="rounded-md border" aria-live="polite">
               <div className="flex items-center gap-2 border-b px-2.5 py-1.5 text-sm text-muted-foreground">
@@ -266,16 +257,17 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                   <Button variant="link" size="inline" className="ml-auto" onClick={fixAll}>use the official symbols</Button>
                 )}
               </div>
-              <ul className="m-0 max-h-48 list-none overflow-y-auto p-0">
+              <ul className="m-0 max-h-48 list-none overflow-y-auto p-0" data-test="geneCheck">
                 {check.error && <li className="flex gap-2 px-2.5 py-1 text-sm text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" />{check.error}</li>}
                 {!check.entries.length && !check.error && <li className="px-2.5 py-1.5 text-sm text-muted-foreground">nothing entered yet</li>}
                 {check.entries.map((e, i) => {
                   const cs = e.genes.map((g) => checks.get(g));
-                  const bad = e.error || cs.some((c) => c?.status === "unknown");
+                  const missing = cs.filter((c): c is GeneCheck => c?.status === "unknown");
+                  const bad = e.error || missing.length > 0;
                   const alias = cs.find((c) => c?.status === "alias");
                   const wait = cs.some((c) => !c);
                   return (
-                    <li key={i} className="flex items-baseline gap-2 border-b px-2.5 py-1 text-sm last:border-b-0">
+                    <li key={i} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b px-2.5 py-1 text-sm last:border-b-0">
                       {bad ? <CircleAlert className="size-3.5 shrink-0 translate-y-0.5 text-destructive" aria-label="problem" />
                         : alias ? <TriangleAlert className="size-3.5 shrink-0 translate-y-0.5 text-mark" aria-label="alias" />
                         : wait ? <span className="spinner shrink-0" />
@@ -283,11 +275,27 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                       <code className="shrink-0 font-mono text-md">{e.text}</code>
                       <span className={cn("min-w-0", bad ? "text-destructive" : "text-muted-foreground")}>
                         {e.error ? e.error
-                          : cs.filter((c) => c?.status === "unknown").length ? cs.filter((c) => c?.status === "unknown").map((c) => c!.symbol).join(", ") + " is not a gene symbol"
-                          : alias ? <>alias of {alias.hugo!.map((h, k) => <span key={h}>{k ? " / " : ""}
-                              <Button variant="link" size="inline" className="font-mono" onClick={() => setText((t) => replaceSymbol(t, alias.symbol, h))}>{h}</Button></span>)} — click to use it</>
+                          : missing.length ? missing.map((c) => c.symbol).join(", ") + (missing.length === 1 ? " is not a gene symbol" : " are not gene symbols")
+                          : alias ? (alias.hugo!.length === 1 ? "alias of " + alias.hugo![0] : "ambiguous: may stand for " + alias.hugo!.join(", "))
                           : e.meaning}
                       </span>
+                      {/* a quick fix on the row itself: a symbol not found is removed, an alias replaced by the official symbol picked */}
+                      {!e.error && (missing.length > 0 || alias) && (
+                        <span className="ml-auto flex shrink-0 flex-wrap gap-1">
+                          {missing.map((c) => (
+                            <Button key={c.symbol} variant="outline" size="xs" className="font-mono" aria-label={"Remove " + c.symbol}
+                              data-tip={suggestionTip({ alias: c.symbol, genes: [] })} onClick={() => setText((t) => removeSymbol(t, c.symbol))}>
+                              <Trash2 />{c.symbol}
+                            </Button>
+                          ))}
+                          {!missing.length && alias && alias.hugo!.map((h) => (
+                            <Button key={h} variant="outline" size="xs" className="font-mono" aria-label={"Use " + h + " for " + alias.symbol}
+                              data-tip={suggestionTip({ alias: alias.symbol, genes: alias.hugo! })} onClick={() => setText((t) => replaceSymbol(t, alias.symbol, h))}>
+                              <Check />{h}
+                            </Button>
+                          ))}
+                        </span>
+                      )}
                     </li>
                   );
                 })}
@@ -378,8 +386,7 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
           sideClass="max-h-[max(10rem,calc(88vh-15rem))]" placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
         // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
         return above ? <section className={cn(STEP_WELL, "gap-2")}>
-          <StepHeading n={3} label="Enter Genes:" hint={how}
-            aside={<a className="text-link underline" href={OQL_DOCS} target="_blank" rel="noreferrer">Hint: Learn Onco Query Language (OQL) to write more powerful queries</a>} />
+          <StepHeading n={3} label="Enter Genes:" hint={how} />
           {editor}</section> : editor;
       })()}
       <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 items-center gap-2 border-t bg-card px-6 py-3">
