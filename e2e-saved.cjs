@@ -9,6 +9,8 @@ const LIST = /\/api\/artifacts\?kind=cohort/;
 
 async function savedLists(browser, ok, BASE, LOGIN) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  // the header's sign-in shows with labs on (lib/labs.ts), as a member of the team has it
+  await ctx.addInitScript(() => { try { localStorage.setItem("cbiolab-labs", "on"); } catch { /* about:blank has no storage */ } });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
