@@ -1,17 +1,18 @@
 "use client";
 // The homepage, as cBioPortal's: choose studies, then explore them or query them by gene
 // (query-flow.tsx). The selection is in the URL (?studies=a,b), so a refresh or a shared link
-// lands on it. It wears the portal's frame (lib/portal-frame.ts): its header, the deployment's
-// blurb, a right column of Example Queries and, on the public portal, its AACR GENIE notice over the
-// list. A query cBioPortal's Study View hands over through localStorage (its Query button) is read
-// once (lib/legacy-submission.ts).
+// lands on it. It wears the portal's frame (lib/portal-frame.ts): its header (SiteHeader, on every
+// page), the deployment's blurb and, on the public portal, its AACR GENIE notice over the list. No
+// right column of Example Queries (#518 design review: the page stays one column, as cBioLab's was).
+// A query cBioPortal's Study View hands over through localStorage (its Query button) is read once
+// (lib/legacy-submission.ts).
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { SiteHeader } from "../_ui/site-header.tsx";
 import { QueryFlow } from "./query-flow.tsx";
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { homepageBlurb, isPublicPortal, portalBase } from "../../lib/portal-frame.ts";
-import { ExampleQueries, GenieNotice } from "./portal-frame.tsx";
+import { GenieNotice } from "./portal-frame.tsx";
 import { LEGACY_SUBMISSION_KEY, readLegacySubmission, type LegacySubmission } from "../../lib/legacy-submission.ts";
 
 /** the selection written back in place: ticking studies is not a history entry */
@@ -42,6 +43,12 @@ function useStudyViewHandover(): LegacySubmission | { error: string } | null | u
 export function HomePage() {
   const q = useSearchParams();
   const linked = [...new Set((q.get("studies") || q.get("study") || "").split(",").map((s) => s.trim()).filter((s) => /^[A-Za-z0-9._-]+$/.test(s)))];
+  // the homepage wears cBioPortal's look (data-look on <html>, the block at the end of app/globals.css),
+  // in light and in dark; the lab's pages keep their own
+  useEffect(() => {
+    document.documentElement.setAttribute("data-look", "portal");
+    return () => document.documentElement.removeAttribute("data-look");
+  }, []);
   const env = usePublicEnv();
   const handover = useStudyViewHandover();
   const handed = handover && !("error" in handover) ? handover : null;
@@ -52,17 +59,14 @@ export function HomePage() {
   const { base, error } = portalBase(env.PORTAL_URL);
   const blurb = homepageBlurb(env.HOMEPAGE_BLURB);
   return <>
-    <SiteHeader page="choose studies, then explore them or query them by gene" portal={base} />
+    <SiteHeader page="choose studies, then explore them or query them by gene" current="studies" />
     <main className="analysis-main">
       {error && <p role="alert" className="error">{error}</p>}
       {unread}
       {blurb && <p data-tw className="homepage-blurb m-0 mb-3 text-md">{blurb}</p>}
-      <div data-tw className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        {/* started again once the hand-over is read, so the selection and the form start from it */}
-        <QueryFlow key={handed ? "handover" : "page"} initial={{ studies, filters: [], query: "", caseIds: handed?.caseIds }} onStudies={writeStudies}
-          aboveList={isPublicPortal(base) ? <GenieNotice /> : undefined} />
-        <ExampleQueries base={base} />
-      </div>
+      {/* started again once the hand-over is read, so the selection and the form start from it */}
+      <QueryFlow key={handed ? "handover" : "page"} initial={{ studies, filters: [], query: "", caseIds: handed?.caseIds }} onStudies={writeStudies}
+        aboveList={isPublicPortal(base) ? <GenieNotice /> : undefined} />
     </main>
   </>;
 }

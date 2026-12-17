@@ -1,6 +1,6 @@
 // The homepage's query page in cBioPortal's words (issue #518): its heading, counts, buttons and
-// their tips, the gene step's box and OQL hint, and the gene box's line (GeneSymbolValidatorMessage)
-// with the bubbles that fix a symbol, and the example gene lists over the box. scripts/gate.sh runs it against the e2e server; on its own:
+// their tips, the gene step's box, Submit's refusals in the portal's words, and the check pane's
+// buttons that fix a symbol on its own line. scripts/gate.sh runs it against the e2e server; on its own:
 //   E2E_PORT=3110 node scripts/e2e-query-pages.cjs
 // The studies: E2E_PORTAL_STUDY (default brca_tcga) and, where listed, coadread_tcga_pub.
 const { launch } = require("../e2e-browser.cjs");
@@ -18,8 +18,8 @@ async function main() {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const dlg = page.locator(".gene-query-form");
-  /** the homepage with these studies selected, the query form open under them (Query By Gene folds the list) */
+  const dlg = page.locator("[role=dialog].gene-query-dialog");
+  /** the homepage with these studies selected, the query dialog open on them */
   const open = async (studies) => {
     await page.goto(BASE + "/?studies=" + studies.join(","), { waitUntil: "domcontentloaded" });
     await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
@@ -29,7 +29,7 @@ async function main() {
 
   // the page in the portal's words (QueryContainer, CancerStudySelector, StudySelectorStats): its
   // heading and Help link, its count of samples (the study list's, unseparated), the buttons and
-  // their tips, the row's sample column, and the gene step's box and OQL hint
+  // their tips, the row's sample column, and the gene step's box (no OQL hint link: the OQL help tab is beside it)
   const wordsName = "the query page in cBioPortal's words, counting samples";
   try {
     const list = await (await fetch(BASE + "/api/studies")).json();
@@ -54,62 +54,40 @@ async function main() {
       head.bar === "1 study selected (" + st.samples + " samples) Query By Gene OR Explore Selected Studies" && head.tips[0] === "Continue to query configuration" &&
       head.col === "Samples" && new RegExp("^\\d+ studies available \\(\\d{" + String(st.samples).length + ",} samples\\)").test(empty.bar) &&
       empty.tip === "Please select at least one study above" && gene.ph === "Enter HUGO Gene Symbols, Gene Aliases, or OQL" &&
-      gene.hint === "https://docs.cbioportal.org/user-guide/by-page/#oql", JSON.stringify({ head, empty, gene, samples: st?.samples }));
+      gene.hint === undefined, JSON.stringify({ head, empty, gene, samples: st?.samples }));
   } catch (e) { ok(wordsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // the gene box's line, as the portal's GeneSymbolValidatorMessage: invalid symbols with a bubble
-  // each (an alias replaced, a symbol not found removed, by a click), invalid OQL with the way to it,
-  // Submit refused in the portal's words; GAIN, which the portal reads and cBioLab's pages refuse,
-  // has its symbols checked all the same, and Submit says why it is refused
-  const validatorName = "the gene box says what is wrong in cBioPortal's words, and its bubbles fix it";
+  // the check pane: each line with a symbol the portal would not take fixes it in a click (an alias
+  // replaced by its official symbol, a symbol not found removed), Submit refused in the portal's words
+  // meanwhile, and for invalid OQL; GAIN, which the portal reads and cBioLab's pages refuse, has its
+  // symbols checked all the same, and Submit says why it is refused
+  const validatorName = "the check pane's lines fix their own symbols, and Submit says what is wrong in cBioPortal's words";
   try {
     await open([STUDY]);
     const box = dlg.locator("textarea[aria-label='OQL query']");
-    const line = dlg.locator("[data-test=geneValidator]");
-    const say = async (want) => { await page.waitForFunction((w) => (document.querySelector(".gene-query-form [data-test=geneValidator]")?.textContent || "").includes(w), want, { timeout: 60000 }); };
+    const pane = dlg.locator("[data-test=geneCheck]");
     const submitTip = () => dlg.evaluate((d) => [...d.querySelectorAll("button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip"));
+    const tipIs = async (want) => { await page.waitForFunction((w) => [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") === w, want, { timeout: 60000 }); };
     const seen = {};
     await box.fill(""); seen.empty = await submitTip();
-    await box.fill("TP53 P53 NOTAGENE"); await say("Invalid gene symbols.");
-    seen.invalid = [await line.innerText(), await submitTip()];
-    await line.locator("button", { hasText: "P53: TP53" }).click(); await page.waitForFunction(() => document.querySelector(".gene-query-form textarea[aria-label='OQL query']").value === "TP53 TP53 NOTAGENE", null, { timeout: 10000 });
-    await line.locator("button", { hasText: "NOTAGENE" }).click(); await say("All gene symbols are valid.");
+    await box.fill("TP53 P53 NOTAGENE");
+    await pane.getByRole("button", { name: "Remove NOTAGENE" }).waitFor({ timeout: 60000 });
+    await tipIs("Please edit the gene symbols."); seen.invalid = await submitTip();
+    await pane.getByRole("button", { name: "Use TP53 for P53" }).click();
+    await page.waitForFunction(() => document.querySelector("[role=dialog] textarea[aria-label='OQL query']").value === "TP53 TP53 NOTAGENE", null, { timeout: 10000 });
+    await pane.getByRole("button", { name: "Remove NOTAGENE" }).click();
     seen.fixed = await box.inputValue();
-    await box.fill("KRAS\nTP53: FOO("); await say("Cannot validate gene symbols because of invalid OQL.");
-    await page.waitForFunction(() => !/^waiting/.test([...document.querySelectorAll(".gene-query-form button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") || "waiting"), null, { timeout: 60000 });
-    seen.oql = await submitTip();
-    await dlg.getByRole("button", { name: "Click to highlight error" }).click();
-    seen.selected = await box.evaluate((t) => t.value.slice(t.selectionStart, t.selectionEnd));
-    await box.fill("KRAS: GAIN"); await say("All gene symbols are valid.");
+    seen.validator = await dlg.locator("[data-test=geneValidator]").count();
+    await box.fill("KRAS\nTP53: FOO(");
+    await tipIs("Cannot validate gene symbols because of invalid OQL."); seen.oql = await submitTip();
+    await box.fill("KRAS: GAIN");
+    await page.waitForFunction(() => /GAIN/.test([...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")?.getAttribute("data-tip") || ""), null, { timeout: 60000 });
     seen.gain = await submitTip();
     await page.keyboard.press("Escape");
-    ok(validatorName, seen.empty === "Please enter one or more gene symbols." && /^Invalid gene symbols\.\s*P53: TP53\s*NOTAGENE$/.test(seen.invalid[0].trim()) &&
-      seen.invalid[1] === "Please edit the gene symbols." && seen.fixed === "TP53 TP53" && seen.oql === "Cannot validate gene symbols because of invalid OQL." &&
-      seen.selected === "TP53: FOO(" && /GAIN/.test(seen.gain || ""), JSON.stringify(seen));
+    ok(validatorName, seen.empty === "Please enter one or more gene symbols." && seen.invalid === "Please edit the gene symbols." &&
+      seen.fixed === "TP53 TP53" && seen.validator === 0 && seen.oql === "Cannot validate gene symbols because of invalid OQL." &&
+      /GAIN/.test(seen.gain || ""), JSON.stringify(seen));
   } catch (e) { ok(validatorName, false, String(e.message).split("\n")[0].slice(0, 200)); }
-
-  // the example gene lists over the box (GeneSetSelector): "User-defined List" and the portal's 34;
-  // a list fills the box (one past cBioLab's 30 entries is refused, the limit named), and an edit
-  // turns the choice back to "User-defined List"
-  const listsName = "the example gene lists fill the box, refused past 30 entries, and an edit makes it User-defined";
-  try {
-    await open([STUDY]);
-    const pick = dlg.getByRole("combobox", { name: "example gene lists" });
-    const start = await pick.innerText();
-    await pick.click();
-    const options = await page.getByRole("option").allInnerTexts();
-    await page.getByRole("option", { name: "General: Notch signaling (55 genes)" }).click();
-    const box = dlg.locator("textarea[aria-label='OQL query']");
-    await page.waitForFunction(() => /^ADAM10 ADAM17 /.test(document.querySelector(".gene-query-form textarea[aria-label='OQL query']")?.value || ""), null, { timeout: 10000 });
-    const genes = (await box.inputValue()).split(" ").length, chosen = await pick.innerText();
-    await page.waitForFunction(() => /at most 30 entries/.test(document.querySelector(".gene-query-form")?.textContent || ""), null, { timeout: 10000 });
-    await box.press("End"); await box.type(" KRAS");
-    await page.waitForFunction(() => /^User-defined List/.test(document.querySelector(".gene-query-form [aria-label='example gene lists']")?.textContent || ""), null, { timeout: 10000 });
-    await page.keyboard.press("Escape");
-    ok(listsName, start.trim() === "User-defined List" && options.length === 35 && options[0] === "User-defined List" &&
-      options[1] === "Prostate Cancer: AR Signaling (10 genes)" && options[34] === "General: TGF-β Pathway (43 genes)" &&
-      genes === 55 && chosen.trim() === "General: Notch signaling (55 genes)", JSON.stringify({ start, n: options.length, genes, chosen }));
-  } catch (e) { ok(listsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // quick select, cbioportal.org's buttons by default (lib/quick-select.ts): "TCGA PanCancer Atlas
   // Studies" selects every listed study whose id holds pan_can_atlas, in place of the selection;
@@ -135,38 +113,63 @@ async function main() {
       JSON.stringify({ labels, pan: pan.length, picked: picked && picked.length, hidden }));
   } catch (e) { ok(quickName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // the portal's frame (lib/portal-frame.ts): its header and links, none of cBioLab's own tools, the
-  // page held light under a dark system scheme, Example Queries on the portal, and the GENIE notice
-  const frameName = "the portal's frame: its header and links, no Saved work, Clear cache or dark mode (but a local instance's import, and ?saved= opening the manager), Example Queries, the GENIE notice";
+  // the portal's frame (lib/portal-frame.ts, app/_ui/site-header.tsx; #518 design review): cBioPortal's
+  // header and links on every page, with the light/dark switch (a dark system shows the page dark),
+  // none of cBioLab's own pages or tools until ?labs=on (remembered in this browser, ?labs=off undoes
+  // it), no Example Queries column, and the GENIE notice
+  const frameName = "the portal's frame: its header and links on every page, dark mode, cBioLab's own links only with ?labs=on (remembered, ?labs=off), ?saved= opening the manager, no Example Queries, the GENIE notice";
   try {
     const dark = await browser.newContext({ viewport: { width: 1400, height: 1000 }, colorScheme: "dark" });
     const fp = await dark.newPage();
-    await fp.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
-    await fp.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
-    const got = await fp.evaluate(() => ({
+    const read = () => fp.evaluate(() => ({
       nav: [...document.querySelectorAll("header nav[aria-label=cBioPortal] a")].map((a) => [a.textContent, a.getAttribute("href")]),
       logo: document.querySelector("header img")?.getAttribute("alt"),
-      own: document.querySelectorAll(".savedbtn, header .toplink[href='/rationale']").length + [...document.querySelectorAll("header button")].filter((b) => /Clear cache|dark|light/i.test(b.textContent + (b.getAttribute("aria-label") || ""))).length,
+      labs: [...document.querySelectorAll("header nav[aria-label=cBioLab] a.toplink")].map((a) => a.textContent),
+      own: document.querySelectorAll("header .savedbtn").length + [...document.querySelectorAll("header button")].filter((b) => /Clear cache/i.test(b.textContent)).length,
+      toggle: document.querySelectorAll("header button[aria-label^='switch to']").length,
       theme: document.documentElement.getAttribute("data-theme"),
-      examples: [...document.querySelectorAll(".example-queries li a")].map((a) => a.getAttribute("href")),
+      bg: getComputedStyle(document.body).backgroundColor,
+      examples: document.querySelectorAll(".example-queries").length,
       genie: document.querySelector(".genie-notice")?.textContent || "",
+      stored: localStorage.getItem("cbiolab-labs"),
+      address: location.search,
     }));
+    await fp.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
+    await fp.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+    const got = await read();
     const logo = await (await fetch(BASE + "/cbioportal_logo.png")).arrayBuffer();
-    // what the portal's header keeps of cBioLab's: a local instance's "import data" (/api/import answers
-    // only there, CBIOLAB_LOCAL=1), and ?saved=<tab> opening the saved-work manager, the parameter then dropped
-    const local = (await fetch(BASE + "/api/import")).status === 200;
-    const imports = await fp.locator("header a[href='/import']").count();
+    // a page of cBioLab's own wears the same header
+    await fp.goto(BASE + "/rationale", { waitUntil: "domcontentloaded" });
+    await fp.locator("header nav[aria-label=cBioPortal] a").first().waitFor({ timeout: 60000 });
+    const other = await read();
+    // labs on: cBioLab's links and tools join the header, the choice kept and the parameter dropped
+    await fp.goto(BASE + "/rationale?labs=on", { waitUntil: "domcontentloaded" });
+    await fp.locator("header nav[aria-label=cBioLab]").waitFor({ timeout: 60000 });
+    const on = await read();
+    await fp.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    await fp.locator("header nav[aria-label=cBioLab]").waitFor({ timeout: 60000 });
+    const kept = await read();
+    await fp.goto(BASE + "/?labs=off", { waitUntil: "domcontentloaded" });
+    await fp.waitForFunction(() => localStorage.getItem("cbiolab-labs") === "off", null, { timeout: 60000 });
+    const off = await read();
+    // ?saved=<tab> opens the saved-work manager, the parameter then dropped
     await fp.goto(BASE + "/?saved=cohorts", { waitUntil: "domcontentloaded" });
     const savedOpen = await fp.locator("[role=tablist][aria-label='saved work']").waitFor({ timeout: 30000 }).then(() => true, () => false);
     const savedDropped = !new URL(fp.url()).searchParams.has("saved");
     await dark.close();
     const labels = got.nav.map((n) => n[0]);
-    ok(frameName, got.logo === "cBioPortal for Cancer Genomics" && logo.byteLength > 1000 && got.own === 0 && got.theme === "light" &&
-      imports === (local ? 1 : 0) && savedOpen && savedDropped &&
-      JSON.stringify(labels) === JSON.stringify(["Data Sets", "Web API", "Tutorials/Webinars", "FAQ", "News", "Visualize Your Data", "About", "Roadmap", "cBioPortal Installations", "Chat", "Donate"]) &&
-      got.nav[0][1] === PORTAL + "/datasets" && got.examples.length === 10 && got.examples.every((h) => h.startsWith(PORTAL + "/")) &&
+    const want = ["Data Sets", "Web API", "Tutorials/Webinars", "FAQ", "News", "Visualize Your Data", "About", "Roadmap", "cBioPortal Installations", "Chat", "Donate"];
+    const labLinks = ["studies", "examples", "paper reproductions", "hypothesis campaigns", "how we verify", "rationale"];
+    ok(frameName, got.logo === "cBioPortal for Cancer Genomics" && logo.byteLength > 1000 &&
+      JSON.stringify(labels) === JSON.stringify(want) && got.nav[0][1] === PORTAL + "/datasets" &&
+      got.toggle === 1 && got.theme === null && got.bg !== "rgb(255, 255, 255)" &&
+      got.labs.length === 0 && got.own === 0 && got.examples === 0 &&
+      JSON.stringify(other.nav.map((n) => n[0])) === JSON.stringify(want) && other.labs.length === 0 && other.own === 0 &&
+      JSON.stringify(on.labs) === JSON.stringify(labLinks) && on.own === 2 && on.stored === "on" && !/labs=/.test(on.address) &&
+      kept.labs.length === labLinks.length && off.labs.length === 0 && off.own === 0 && !/labs=/.test(off.address) &&
+      savedOpen && savedDropped &&
       /^Looking for AACR Project GENIE, the largest public clinicogenomic cancer dataset\? It's available here\./.test(got.genie),
-      JSON.stringify({ ...got, examples: got.examples.length, logo: logo.byteLength, local, imports, savedOpen, savedDropped }));
+      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, stored: on.stored, address: on.address }, kept: kept.labs.length, off: { labs: off.labs, address: off.address }, logo: logo.byteLength, savedOpen, savedDropped }));
   } catch (e) { ok(frameName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the portal's Data type filter (lib/data-type-filter.ts): its rows with the studies and samples
@@ -202,94 +205,49 @@ async function main() {
       JSON.stringify({ filters, rowsShown, want, after, withTreatment }));
   } catch (e) { ok(typesName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // the study list as the portal's tree (CancerStudyTreeData, StudyListLogic, StudyList;
-  // lib/cancer-type-tree.ts): its priority groups first, in its order, then the top-level OncoTree
-  // types sorted by name, each study under its own top-level type once, nested to the portal's depth
-  // of three; a heading's Select All selects every study under it and then says Deselect All
-  const groupsName = "the study list as the portal's tree: priority groups, then the top-level types, every study under its type, nested to depth 3, each heading with its Select All";
+  // the study list grouped as the portal's (StudyList, CancerStudyTreeData; lib/study-groups.ts): its
+  // priority groups first, in its order, then a heading per cancer type sorted by name, each study
+  // under its own type; a heading's Select All selects that type's studies and then says Deselect All
+  const groupsName = "the study list under the portal's priority groups and then each cancer type, every study shown, each heading with its Select All";
   try {
     const list = await (await fetch(BASE + "/api/studies")).json();
     const all = list.studies || list;
     // the server's PRIORITY_STUDIES when the run says it, else cbioportal.org's groups
     const priority = (process.env.PRIORITY_STUDIES || "PanCancer Studies#;Pediatric Cancer Studies#;Immunogenomic Studies#;Cell lines#;PreCancerous/Healthy Studies#")
       .split(";").map((g) => g.split("#")[0].split("|")[0].trim());
-    const pathOf = (s) => (s.typePath && s.typePath.length ? s.typePath : [s.cancerType || "Other"]);
-    const tops = [...new Set(all.map((s) => pathOf(s)[0]))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const types = [...new Set(all.map((s) => s.cancerType || "Other"))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await page.locator(".study-group").first().waitFor({ timeout: 120000 });
-    const drawn = await page.evaluate(() => [...document.querySelectorAll(".studylist > [role=group]")].map((g) => ({
+    const drawn = await page.evaluate(() => [...document.querySelectorAll(".studylist [role=group]")].map((g) => ({
       name: g.getAttribute("aria-label"),
-      ids: [...g.querySelectorAll("label.study-row:not(.study-group)")].map((r) => (/\(([^()]+)\)$/.exec(r.getAttribute("data-tip") || "") || [])[1]),
-      depths: [...g.querySelectorAll("[role=group]")].map((x) => Number(x.getAttribute("data-depth"))),
+      types: [...g.querySelectorAll("label.study-row:not(.study-group) .meta:not(.pts)")].map((m) => m.textContent),
     })));
-    const lead = drawn.slice(0, drawn.length - tops.length).map((g) => g.name);
-    const tail = drawn.slice(drawn.length - tops.length);
+    const lead = drawn.slice(0, drawn.length - types.length).map((g) => g.name);
+    const tail = drawn.slice(drawn.length - types.length);
     const leadInOrder = lead.every((n, i) => priority.indexOf(n) >= 0 && (i === 0 || priority.indexOf(n) > priority.indexOf(lead[i - 1])));
-    const byId = new Map(all.map((s) => [s.id, s]));
-    const underOwn = tail.every((g) => g.ids.every((id) => pathOf(byId.get(id))[0] === g.name));
-    const typeRows = tail.flatMap((g) => g.ids);
-    const deepest = Math.max(0, ...tail.flatMap((g) => g.depths));
-    const st = all.find((s) => s.id === STUDY), top = pathOf(st)[0];
-    const ofTop = all.filter((s) => pathOf(s)[0] === top).length;
-    const own = pathOf(st)[Math.min(pathOf(st).length, 3) - 1];
-    // the study's own type (or its third-level one) is a heading inside its top-level type's, holding the study
-    const ownHeading = await page.evaluate(([top, own, id]) => {
-      const t = [...document.querySelectorAll(".studylist > [role=group]")].find((g) => g.getAttribute("aria-label") === top);
-      const o = top === own ? t : [...(t?.querySelectorAll("[role=group]") || [])].find((g) => g.getAttribute("aria-label") === own);
-      return !!o && [...o.querySelectorAll("label.study-row")].some((r) => (r.getAttribute("data-tip") || "").endsWith("(" + id + ")"));
-    }, [top, own, STUDY]);
-    await page.getByRole("checkbox", { name: "Select All " + top, exact: true }).click();
+    const underOwn = tail.every((g) => g.types.every((t) => (t || "Other") === g.name));
+    const typeRows = tail.reduce((n, g) => n + g.types.length, 0);
+    const st = all.find((s) => s.id === STUDY), type = st.cancerType || "Other";
+    const ofType = all.filter((s) => (s.cancerType || "Other") === type).length;
+    const box = page.getByRole("checkbox", { name: "Select All " + type, exact: true });
+    await box.click();
     const picked = (await page.locator("section[aria-label='choose studies'] h2 + span").innerText()).replace(/\s+/g, " ");
-    const word = await page.locator(".studylist > [role=group][aria-label='" + top + "'] > label .selectall").innerText();
-    await page.getByRole("checkbox", { name: "Deselect All " + top, exact: true }).click();
+    const word = await page.locator(".studylist [role=group][aria-label='" + type + "'] .selectall").innerText();
+    await page.getByRole("checkbox", { name: "Deselect All " + type, exact: true }).click();
     const cleared = (await page.locator("section[aria-label='choose studies'] h2 + span").innerText()).replace(/\s+/g, " ");
-    ok(groupsName, JSON.stringify(tail.map((g) => g.name)) === JSON.stringify(tops) && leadInOrder && underOwn && typeRows.length === all.length &&
-      new Set(typeRows).size === all.length && deepest <= 3 && ownHeading &&
-      picked.startsWith(ofTop + " stud" + (ofTop === 1 ? "y" : "ies") + " selected") && word === "Deselect All" && /studies available/.test(cleared),
-      JSON.stringify({ lead, tail: tail.map((g) => g.name).slice(0, 5), tops: tops.slice(0, 5), underOwn, typeRows: typeRows.length, studies: all.length, deepest, ownHeading, ofTop, picked, word, cleared }));
+    ok(groupsName, JSON.stringify(tail.map((g) => g.name)) === JSON.stringify(types) && leadInOrder && underOwn && typeRows === all.length &&
+      picked.startsWith(ofType + " stud" + (ofType === 1 ? "y" : "ies") + " selected") && word === "Deselect All" && /studies available/.test(cleared),
+      JSON.stringify({ lead, tail: tail.map((g) => g.name).slice(0, 5), types: types.slice(0, 5), underOwn, typeRows, studies: all.length, ofType, picked, word, cleared }));
   } catch (e) { ok(groupsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // the side list as the portal's (CancerTypeList, QueryStore.selectCancerType): the priority groups
-  // then the top-level types with their counts; a click shows that one alone, a Ctrl-click adds
-  // another, a click on the only one picked shows them all again; a type holding a selected study is marked
-  const navName = "the side list: the tree's top with counts; a click picks one, Ctrl-click adds, a second click clears; a type holding a selected study is marked";
-  try {
-    const all = ((await (await fetch(BASE + "/api/studies")).json()).studies || []);
-    const pathOf = (s) => (s.typePath && s.typePath.length ? s.typePath : [s.cancerType || "Other"]);
-    const st = all.find((s) => s.id === STUDY), top = pathOf(st)[0];
-    const ofTop = all.filter((s) => pathOf(s)[0] === top).length;
-    await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
-    await page.locator(".study-group").first().waitFor({ timeout: 120000 });
-    const nav = page.locator("nav[aria-label='cancer types'] button");
-    const items = (await nav.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-    const topItem = nav.filter({ hasText: new RegExp("^" + top.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\d") }).first();
-    const marked = await topItem.locator(".typeholds").count();
-    const countShown = Number((await topItem.innerText()).replace(/\s+/g, " ").match(/(\d+)$/)?.[1]);
-    const initial = await page.locator(".studylist > [role=group]").count();
-    await topItem.click();
-    const one = await page.evaluate(() => [...document.querySelectorAll(".studylist > [role=group]")].map((g) => g.getAttribute("aria-label")));
-    const other = await nav.nth(items.length > 2 ? (items[1].startsWith(top) ? 2 : 1) : 0);
-    const otherName = (await other.innerText()).replace(/\s+\d+$/, "").trim();
-    await other.click({ modifiers: ["Control"] });
-    const two = await page.evaluate(() => [...document.querySelectorAll(".studylist > [role=group]")].map((g) => g.getAttribute("aria-label")));
-    await other.click({ modifiers: ["Control"] });
-    await topItem.click();
-    const back = await page.locator(".studylist > [role=group]").count();
-    ok(navName, items[0].startsWith("All") && marked === 1 && countShown === ofTop && JSON.stringify(one) === JSON.stringify([top]) &&
-      (items.length > 2 ? two.length === 2 && two.includes(otherName) : true) && back === initial && initial > 1,
-      JSON.stringify({ items: items.slice(0, 6), top, marked, countShown, ofTop, one, two, otherName, back, initial }));
-  } catch (e) { ok(navName, false, String(e.message).split("\n")[0].slice(0, 200)); }
-
   // the portal's look on this page alone (data-look="portal" on <html>; the legacy variables.scss,
-  // global.scss and query/styles.scss): Helvetica Neue in #333 on white, headings and buttons
-  // #3786c2, the side list light blue with #043852 items, its counts' boxes, the picked item's tint
-  // and the mark on a type holding a selected study, Example Queries light blue, the chooser's grey
-  // 1px box, and Submit Query #3786c2 once Query By Gene opens the form
-  const lookName = "the portal's look: Helvetica Neue, #3786c2 buttons and headings, a white page, the light blue cancer type panel";
+  // global.scss and query/styles.scss): Helvetica Neue in #333 on white, headings and Query By Gene
+  // #3786c2, Explore Selected Studies an outlined button (cBioLab's own style, #518 design review), the
+  // side list light blue with #043852 items, its counts' boxes and the picked item's tint, the
+  // chooser's grey 1px box, and Submit Query #3786c2 once Query By Gene opens the form; under a dark
+  // system the same page is dark, its side list a dark blue
+  const lookName = "the portal's look: Helvetica Neue, #3786c2 Query By Gene and headings, a white page, the light blue cancer type panel, and a dark version";
   try {
-    const all = ((await (await fetch(BASE + "/api/studies")).json()).studies || []);
-    const pathOf = (s) => (s.typePath && s.typePath.length ? s.typePath : [s.cancerType || "Other"]);
-    const top = pathOf(all.find((s) => s.id === STUDY))[0];
     await page.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
     await page.locator(".study-group").first().waitFor({ timeout: 120000 });
     await page.locator("button.querybygene:not([disabled])").waitFor({ timeout: 120000 });
@@ -297,7 +255,7 @@ async function main() {
     // nothing hovered, so no hover tint is read
     await page.mouse.move(1, 1);
     await page.waitForTimeout(300);
-    const seen = await page.evaluate((top) => {
+    const readLook = () => {
       const pick = (e, ...props) => { if (!e) return null; const s = getComputedStyle(e); return Object.fromEntries(props.map((p) => [p, s[p]])); };
       const text = (e) => (e?.innerText || "").replace(/\s+/g, " ").trim();
       const sec = document.querySelector("section[aria-label='choose studies']");
@@ -305,42 +263,50 @@ async function main() {
       const query = document.querySelector("button.querybygene"), explore = document.querySelector(".exploreselected");
       const nav = document.querySelector("nav[aria-label='cancer types']");
       const off = nav?.querySelector("button[aria-pressed=false]"), on = nav?.querySelector("button[aria-pressed=true]");
-      const named = new RegExp("^" + top.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\d+$");
-      const topItem = [...(nav?.querySelectorAll("button") || [])].find((b) => named.test(text(b)));
-      const holds = topItem?.querySelector(".typecount .typeholds");
-      const aside = document.querySelector("aside.example-queries");
       return {
         look: document.documentElement.getAttribute("data-look"),
         body: pick(document.body, "backgroundColor", "fontFamily", "color"),
         h2: pick(h2, "color", "fontSize"),
         query: query && { disabled: query.disabled, ...pick(query, "backgroundColor", "color") },
-        explore: explore && { tag: explore.tagName, disabled: !!explore.disabled || explore.getAttribute("aria-disabled") === "true", ...pick(explore, "backgroundColor", "color") },
+        explore: explore && { tag: explore.tagName, disabled: !!explore.disabled || explore.getAttribute("aria-disabled") === "true", ...pick(explore, "backgroundColor", "color", "borderTopWidth") },
         list: pick(nav?.querySelector("ul"), "backgroundColor"),
         off: off && { name: text(off), ...pick(off, "color") },
         count: pick(off?.querySelector(".typecount"), "backgroundColor", "width"),
         on: on && { name: text(on), ...pick(on, "backgroundColor") },
-        top: topItem ? text(topItem) : null,
-        holds: holds && { label: holds.getAttribute("aria-label"), ...pick(holds, "width", "height", "backgroundColor") },
-        aside: pick(aside, "backgroundColor"), asideH2: pick(aside?.querySelector("h2"), "color"),
+        examples: document.querySelectorAll(".example-queries").length,
         chooser: pick(sec, "borderTopColor", "borderTopWidth", "borderTopLeftRadius"),
       };
-    }, top);
-    // Query By Gene: the form opens in the page, its Submit Query the portal's primary button
-    for (let i = 0; i < 10 && !(await page.locator(".gene-query-form").count()); i++) { await page.locator("button.querybygene").click(); await page.waitForTimeout(1000); }
-    await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Submit Query"), null, { timeout: 60000 });
-    seen.submit = await page.evaluate(() => getComputedStyle([...document.querySelectorAll("button")].find((b) => b.textContent === "Submit Query")).backgroundColor);
+    };
+    const seen = await page.evaluate(readLook);
+    // Query By Gene: the form opens in its dialog, its Submit Query the portal's primary button
+    await page.locator("button.querybygene").click();
+    await page.waitForFunction(() => [...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent === "Submit Query"), null, { timeout: 60000 });
+    seen.submit = await page.evaluate(() => getComputedStyle([...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Submit Query")).backgroundColor);
+    await page.keyboard.press("Escape");
+    // the dark version: a dark page, the side list dark blue, the look still on
+    const dark = await browser.newContext({ viewport: { width: 1400, height: 1000 }, colorScheme: "dark" });
+    const dp = await dark.newPage();
+    await dp.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
+    await dp.locator(".study-group").first().waitFor({ timeout: 120000 });
+    seen.dark = await dp.evaluate(() => ({
+      look: document.documentElement.getAttribute("data-look"),
+      body: getComputedStyle(document.body).backgroundColor,
+      list: getComputedStyle(document.querySelector("nav[aria-label='cancer types'] ul")).backgroundColor,
+    }));
+    await dark.close();
     const BLUE = "rgb(55, 134, 194)", WHITE = "rgb(255, 255, 255)", LIGHT = "rgb(241, 246, 254)";
     const px = (v, want) => Math.abs(parseFloat(v) - want) <= 0.5;
     const brand = (b) => !!b && !b.disabled && b.backgroundColor === BLUE && b.color === WHITE;
     ok(lookName, seen.look === "portal" && seen.body?.backgroundColor === WHITE && /^"?Helvetica Neue\b/.test(seen.body?.fontFamily || "") && seen.body?.color === "rgb(51, 51, 51)" &&
-      seen.h2?.color === BLUE && px(seen.h2?.fontSize, 18) && brand(seen.query) && brand(seen.explore) &&
+      seen.h2?.color === BLUE && px(seen.h2?.fontSize, 18) && brand(seen.query) &&
+      !!seen.explore && !seen.explore.disabled && seen.explore.backgroundColor !== BLUE && px(seen.explore.borderTopWidth, 1) &&
       seen.list?.backgroundColor === LIGHT && seen.off?.color === "rgb(4, 56, 82)" &&
       seen.count?.backgroundColor === "rgb(222, 233, 241)" && px(seen.count?.width, 25) &&
       /^All\b/.test(seen.on?.name || "") && seen.on?.backgroundColor === "rgba(143, 189, 212, 0.42)" &&
-      !!seen.holds && seen.holds.label === "holds selected studies" && px(seen.holds.width, 5) && px(seen.holds.height, 5) && seen.holds.backgroundColor === "rgba(25, 130, 184, 0.5)" &&
-      seen.aside?.backgroundColor === LIGHT && seen.asideH2?.color === BLUE &&
+      seen.examples === 0 &&
       seen.chooser?.borderTopColor === "rgb(221, 221, 221)" && px(seen.chooser?.borderTopWidth, 1) && px(seen.chooser?.borderTopLeftRadius, 2) &&
-      seen.submit === BLUE,
+      seen.submit === BLUE &&
+      seen.dark.look === "portal" && seen.dark.body === "rgb(14, 20, 24)" && seen.dark.list === "rgb(21, 35, 47)",
       JSON.stringify(seen));
   } catch (e) { ok(lookName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
@@ -398,9 +364,7 @@ async function main() {
   try {
     const all = ((await (await fetch(BASE + "/api/studies")).json()).studies || []);
     const st = all.find((s) => s.id === STUDY), type = st.cancerType.toLowerCase();
-    // a word matches the study or any type on its OncoTree path, and the root "All" of a study with a type
-    const types = (s) => (s.typePath && s.typePath.length ? s.typePath : s.cancerType ? [s.cancerType] : []);
-    const holds = (s, w) => [s.name, s.id, s.description, ...types(s), types(s).length ? "All" : ""].some((v) => (v || "").toLowerCase().includes(w));
+    const holds = (s, w) => [s.name, s.id, s.description, s.cancerType, s.cancerType ? "All" : ""].some((v) => (v || "").toLowerCase().includes(w));
     const listed = async () => { await page.waitForTimeout(300); return Number((/([\d,]+) of [\d,]+/.exec(await page.locator("section[aria-label='choose studies']").innerText()) || [])[1]?.replace(/,/g, "")); };
     const NINE = ["tcga pancancer atlas", "tcga -legacy -pancancer", "tcga or icgc", "msk-impact", "-\"cell line\"", "breast", "esophageal OR stomach", "prostate msk", "serous"];
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
@@ -418,30 +382,6 @@ async function main() {
       breast === wantBreast && without === wantWithout && without < all.length,
       JSON.stringify({ placeholder, offered, box, breast, wantBreast, without, wantWithout, studies: all.length }));
   } catch (e) { ok(searchName, false, String(e.message).split("\n")[0].slice(0, 200)); }
-
-  // the query form in the page (QueryContainer): Query By Gene folds the list into "Selected Studies:
-  // [Modify] <name> (N total samples)" with the form under it; Modify opens the list again, the
-  // selection and the typed genes kept, and the selection stays in the address
-  const formName = "the query form opens in the page under 'Selected Studies … (N total samples)', and Modify keeps the studies and genes";
-  try {
-    const list = await (await fetch(BASE + "/api/studies")).json();
-    const study = (list.studies || list).find((s) => s.id === STUDY);
-    await open([STUDY]);
-    const summary = (await page.locator(".selected-studies").innerText()).replace(/\s+/g, " ").trim();
-    const noList = !(await page.locator(".study-row").count()) && !(await page.locator("[role=dialog]").count());
-    await dlg.locator("textarea[aria-label='OQL query']").fill("TP53\nKRAS");
-    await page.locator("button.modifystudies").click();
-    await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 60000 });
-    // a study is drawn under each of its groups (a priority group and its cancer type): count studies, not rows
-    const ticked = new Set(await page.locator("label.study-row.sel").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-tip")))).size;
-    const address = new URL(page.url()).searchParams.get("studies");
-    await page.locator("button.querybygene").click();
-    await dlg.waitFor({ timeout: 30000 });
-    const genes = await dlg.locator("textarea[aria-label='OQL query']").inputValue();
-    const want = "Selected Studies: Modify " + study.name + " (" + study.samples + " total samples)";
-    ok(formName, summary === want && noList && ticked === 1 && address === STUDY && genes === "TP53\nKRAS",
-      JSON.stringify({ summary, want, noList, ticked, address, genes }));
-  } catch (e) { ok(formName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the Study View's hand-over (the legacy StudyViewUtils submitToPage, QueryStore.initialize and
   // setParamsFromLocalStorage): localStorage.legacyStudySubmission read once and removed, its studies
@@ -487,14 +427,16 @@ async function main() {
     one.caseSet = await caseSet();
     one.byPatient = await dlg.getByRole("radio", { name: "By patient ID" }).isChecked({ timeout: 5000 }).catch(() => null);
     one.box = await dlg.getByLabel("Enter case IDs").inputValue({ timeout: 5000 }).catch(() => null);
-    // H4: the case list is the hand-over's studies' alone: Modify, add another study, and the form
+    // H4: the case list is the hand-over's studies' alone: add another study, and the form
     // starts from that selection's own case set, not from samples of the studies handed over
     const listed = new Set(((await (await fetch(BASE + "/api/studies")).json()).studies || []).map((s) => s.id));
     const other = [SECOND, ...listed].find((id) => id !== STUDY && listed.has(id));
     const four = { other: other || "none: the list holds no second study" };
     if (other) {
       at = "H4";
-      await page.locator("button.modifystudies").click();
+      // the gene query dialog closed, the other study ticked in the list beside the handed-over one
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached" });
       await page.getByLabel("search studies").fill(other);
       // a row shows its study's name; its id is in the row's tip, "<name> (<id>)"
       await page.locator(`label.study-row:not(.study-group):not(.study-head)[data-tip$="(${other})"]`).first().locator("[role=checkbox]").click();

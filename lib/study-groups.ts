@@ -1,11 +1,16 @@
-// The study list's priority groups and a heading's checkbox, as cBioPortal's query page has them
-// (CancerStudyTreeData.ts, StudyList.tsx). PRIORITY_STUDIES is the portal's `priority_studies`, read
-// as the quick select buttons are (lib/quick-select.ts); unset, cbioportal.org's. The tree they head
-// is lib/cancer-type-tree.ts. A heading's checkbox is checked when all its studies are selected,
+// The study list grouped as cBioPortal's query page groups it (CancerStudyTreeData.ts, StudyList.tsx):
+// the deployment's priority groups first, in its order, each with its studies in its order (a study
+// there also stays under its cancer type), then one group per cancer type, groups and studies sorted
+// by name as lodash's sortBy sorts strings (code units: "Zeta" before "alpha"). PRIORITY_STUDIES is
+// the portal's `priority_studies`, read as the quick select buttons are (lib/quick-select.ts);
+// unset, cbioportal.org's. A group's checkbox is checked when all its studies are selected,
 // indeterminate when some are; a click selects the rest, or, when all are, deselects them. Its word
-// says which (the portal says "Deselect All" as soon as any is selected, though its click then
-// selects the rest).
+// says which (the portal says "Deselect All" as soon as any is selected, though its click then selects
+// the rest).
 import { parseQuickSelect } from "./quick-select.ts";
+
+export interface Groupable { id: string; name: string; cancerType?: string }
+export interface StudyGroup<T extends Groupable> { name: string; priority: boolean; studies: T[] }
 
 /** cbioportal.org's priority_studies, from its /config_service, read 2026-12-16 */
 export const PORTAL_PRIORITY_STUDIES =
@@ -16,6 +21,21 @@ export function priorityGroups(config: string | undefined): { groups: { name: st
   // a priority group names its studies outright: a "*text*" value is an id here, as the portal's tree reads it
   const groups = r.buttons.map((b) => ({ name: b.label, ids: "ids" in b.match ? b.match.ids : ["*" + b.match.contains + "*"] }));
   return r.error ? { groups: [], error: r.error.replace("QUICK_SELECT_BUTTONS", "PRIORITY_STUDIES") } : { groups };
+}
+
+const byName = <T extends { name: string }>(a: T, b: T): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+export function groupStudies<T extends Groupable>(shown: T[], priority: { name: string; ids: string[] }[]): StudyGroup<T>[] {
+  const byId = new Map(shown.map((s) => [s.id, s] as const));
+  const first = priority.map((p) => ({ name: p.name, priority: true, studies: p.ids.map((id) => byId.get(id)).filter((s): s is T => !!s) }))
+    .filter((g) => g.studies.length > 0);
+  const types = new Map<string, T[]>();
+  for (const s of shown) {
+    const t = s.cancerType || "Other";
+    types.set(t, [...(types.get(t) || []), s]);
+  }
+  const rest = [...types].map(([name, studies]) => ({ name, priority: false, studies: [...studies].sort(byName) })).sort(byName);
+  return [...first, ...rest];
 }
 
 export function groupCheck(ids: string[], selected: string[]): { checked: boolean | "indeterminate"; label: "Select All" | "Deselect All"; next: string[] } {
