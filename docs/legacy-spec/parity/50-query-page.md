@@ -118,7 +118,7 @@ What was picked, by screen:
 | Screen | Picked | Pull request |
 |---|---|---|
 | Header | cBioPortal's logo and menu, on every page (After). The light/dark switch, Copy link, import data (local) and sign-in show only with labs on; without it the page follows the system's light or dark | #526 |
-| cBioLab's own links | Hidden by default. `?labs=on` shows them on a line under the header and is kept in the browser's localStorage; `?labs=off` turns it off (`lib/labs.ts`) | #526 |
+| cBioLab's own links | Hidden by default. `?labs=on` shows them on a line under the header and is kept in the browser's localStorage; `?labs=off` turns it off (a small labs module that #526 adds) | #526 |
 | Homepage | No Example Queries column (Before); the blurb and the AACR GENIE notice (After) | #526 |
 | Cancer types | No nested OncoTree tree (Before): a flat side list; the study list itself is one plain list, with no priority group or cancer type headings, every study drawn | #528 |
 | Action buttons | Before styles: Query By Gene solid, Explore Selected Studies outlined; the portal's words kept | #531 |
