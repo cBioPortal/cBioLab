@@ -114,8 +114,8 @@ async function main() {
   } catch (e) { ok(quickName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the portal's frame (lib/portal-frame.ts, app/_ui/site-header.tsx; #518 design review): cBioPortal's
-  // header and links on every page, with the light/dark switch (a dark system shows the page dark),
-  // none of cBioLab's own pages or tools until ?labs=on (remembered in this browser, ?labs=off undoes
+  // header and links on every page (a dark system shows the page dark), none of cBioLab's own pages
+  // or tools (the light/dark switch, Copy link and the sign-in among them) until ?labs=on (remembered in this browser, ?labs=off undoes
   // it), no Example Queries column, and the GENIE notice
   const frameName = "the portal's frame: its header and links on every page, dark mode, cBioLab's own links only with ?labs=on (remembered, ?labs=off), ?saved= opening the manager, no Example Queries, the GENIE notice";
   try {
@@ -162,14 +162,14 @@ async function main() {
     const labLinks = ["studies", "examples", "paper reproductions", "hypothesis campaigns", "how we verify", "rationale"];
     ok(frameName, got.logo === "cBioPortal for Cancer Genomics" && logo.byteLength > 1000 &&
       JSON.stringify(labels) === JSON.stringify(want) && got.nav[0][1] === PORTAL + "/datasets" &&
-      got.toggle === 1 && got.theme === null && got.bg !== "rgb(255, 255, 255)" &&
+      got.toggle === 0 && on.toggle === 1 && got.theme === null && got.bg !== "rgb(255, 255, 255)" &&
       got.labs.length === 0 && got.own === 0 && got.examples === 0 &&
       JSON.stringify(other.nav.map((n) => n[0])) === JSON.stringify(want) && other.labs.length === 0 && other.own === 0 &&
       JSON.stringify(on.labs) === JSON.stringify(labLinks) && on.own === 2 && on.stored === "on" && !/labs=/.test(on.address) &&
       kept.labs.length === labLinks.length && off.labs.length === 0 && off.own === 0 && !/labs=/.test(off.address) &&
       savedOpen && savedDropped &&
       /^Looking for AACR Project GENIE, the largest public clinicogenomic cancer dataset\? It's available here\./.test(got.genie),
-      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, stored: on.stored, address: on.address }, kept: kept.labs.length, off: { labs: off.labs, address: off.address }, logo: logo.byteLength, savedOpen, savedDropped }));
+      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, toggle: on.toggle, stored: on.stored, address: on.address }, kept: kept.labs.length, off: { labs: off.labs, address: off.address }, logo: logo.byteLength, savedOpen, savedDropped }));
   } catch (e) { ok(frameName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   ok("no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
