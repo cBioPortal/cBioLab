@@ -40,6 +40,9 @@ async function copyLinkFrom(page, scope) {
 /** text deflate cannot shrink, so the link it is in really is long */
 const noise = (n) => require("node:crypto").randomBytes(n).toString("base64url").slice(0, n);
 
+/** the header's Copy link shows with labs on (lib/labs.ts), as a member of the team has it */
+const labsOn = (ctx) => ctx.addInitScript(() => { try { localStorage.setItem("cbiolab-labs", "on"); } catch { /* about:blank has no storage */ } });
+
 async function links({ browser, ok, BASE, LOGIN, signIn }) {
   const { encodeUrlJson, decodeUrlJson } = await import("../../lib/url-json.ts");
   const docOf = async (p) => JSON.parse(await p.locator("#docjson").inputValue());
@@ -130,7 +133,7 @@ async function links({ browser, ok, BASE, LOGIN, signIn }) {
   // A portal page past the limit is held and says so like the lab, and still draws from what it holds.
   {
     const steps = {};
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(); await labsOn(ctx);
     await linkMax(ctx, 400);
     const p = await ctx.newPage();
     try {
@@ -157,7 +160,7 @@ async function links({ browser, ok, BASE, LOGIN, signIn }) {
   // well under the limit too: anything long in it is stored.
   {
     const steps = {};
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(); await labsOn(ctx);
     const p = await ctx.newPage();
     try {
       await p.goto(longUrl, { waitUntil: "domcontentloaded" });

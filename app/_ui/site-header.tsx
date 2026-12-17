@@ -1,11 +1,12 @@
 "use client";
 // THE app's header, the same on every page: cBioPortal's own (#518 design review, PortalHeader.tsx) —
-// its logo (home here) and its links on the portal at PORTAL_URL (lib/portal-frame.ts) — then a
-// local instance's "import data", a page's own tools (its assistant menu), "Copy link" on a page that
-// keeps its state in its URL, the light/dark switch and the sign-in. cBioLab's own pages (examples,
-// reproductions, campaigns, verification, rationale) and tools ("Saved work", "Clear cache") show only
-// with labs on (lib/labs.ts: ?labs=on, remembered in this browser), on a line of their own under the
-// portal's links, with which page this is. "Saved work" opens the saved-work manager over the page
+// its logo (home here) and its links on the portal at PORTAL_URL (lib/portal-frame.ts) — then a page's
+// own tools (its assistant menu). cBioLab's own tools (a local instance's "import data", "Copy link"
+// on a page that keeps its state in its URL, the light/dark switch and the sign-in) and its own pages
+// (examples, reproductions, campaigns, verification, rationale, with "Saved work" and "Clear cache"
+// on a line of their own under the portal's links, with which page this is) show only with labs on
+// (lib/labs.ts: ?labs=on, remembered in this browser). With labs off the page follows the system's
+// light or dark. "Saved work" opens the saved-work manager over the page
 // (app/_saved), and ?saved=<tab> opens it on any page.
 import { useState } from "react";
 import { Bookmark, Loader2, RotateCcw } from "lucide-react";
@@ -85,11 +86,12 @@ export function SiteHeader({ page, current, onLink, children }: {
       <nav aria-label="cBioPortal" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
         {portalNav(base).map((l) => <a key={l.label} className="toplink" href={l.href}>{l.label}</a>)}
       </nav>
-      {local && <a className="toplink" href="/import" aria-current={current === "import" ? "page" : undefined}>import data</a>}
+      {labs && local && <a className="toplink" href="/import" aria-current={current === "import" ? "page" : undefined}>import data</a>}
       {children}
-      {linked && <CopyLinkButton />}
-      <ThemeToggle />
-      <LoginButton />
+      {/* cBioLab's own tools: short links, the light/dark choice (without it the page follows the system) and the sign-in */}
+      {labs && linked && <CopyLinkButton />}
+      {labs && <ThemeToggle />}
+      {labs && <LoginButton />}
       {labs && (
         <nav aria-label="cBioLab" className="labs-nav flex basis-full flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2">
           <span className="text-md font-semibold">cBioLab</span>

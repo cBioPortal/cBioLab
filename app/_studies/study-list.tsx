@@ -1,6 +1,6 @@
 "use client";
 // The study list's parts — a search in cBioPortal's syntax (lib/study-search.ts) with the data filters beside it,
-// and one row per study under a "select all", or under group headings — that the study chooser (study-chooser.tsx) puts
+// and one row per study under a "select all" — that the study chooser (study-chooser.tsx) puts
 // together for every page that asks for studies.
 import { ChevronDown, ListFilter } from "lucide-react";
 import { Checkbox } from "../_ui/checkbox";
@@ -10,7 +10,6 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { cn } from "../../lib/cn";
 import type { StudyInfo } from "../lab/use-catalogs.ts";
 import type { CountUnit } from "../../lib/study-selection-stats.ts";
-import { groupCheck, type StudyGroup } from "../../lib/study-groups.ts";
 import { searchStudies } from "../../lib/study-search.ts";
 
 /** the capability filters, each a test on a study row */
@@ -26,13 +25,13 @@ export const STUDY_CAPS: [string, string, (s: StudyInfo) => boolean][] = [
 /** the most rows drawn; the rest are counted and the search narrows them */
 export const STUDY_ROWS_SHOWN = 200;
 
-/** the studies the search (cBioPortal's syntax: lib/study-search.ts) and the data filters list; `groups`, the priority groups a search also matches */
-export function filterStudies(studies: StudyInfo[], query: string, caps: Set<string>, groups?: { name: string; ids: string[] }[]): StudyInfo[] {
-  return searchStudies(studies, query, groups).filter((s) => STUDY_CAPS.every(([k, , pred]) => !caps.has(k) || pred(s)));
+/** the studies the search (cBioPortal's syntax: lib/study-search.ts) and the data filters list */
+export function filterStudies(studies: StudyInfo[], query: string, caps: Set<string>): StudyInfo[] {
+  return searchStudies(studies, query).filter((s) => STUDY_CAPS.every(([k, , pred]) => !caps.has(k) || pred(s)));
 }
 
 /** what the search box takes, in its tip */
-const SEARCH_TIP = "searches each study's name, id and description, its cancer type and its group: every word must match; \"or\" between alternatives; -word leaves out what matches; \"quoted phrase\" as one";
+const SEARCH_TIP = "searches each study's name, id and description, and its cancer type: every word must match; \"or\" between alternatives; -word leaves out what matches; \"quoted phrase\" as one";
 
 /** the search box, the data filters (a dropdown beside it, or the caller's `filter` in its place) and the count; `children` are the caller's own controls */
 export function StudySearch({ query, onQuery, caps, onCaps, matches, total, filter, examples, children }: {
@@ -104,19 +103,18 @@ export interface SelectAll { checked: boolean | "indeterminate"; onChange: () =>
 /**
  * One row per matching study, a checkbox each, in one grid so every column lines up; the header row
  * holds "select all" over the rows listed. `actions` draws a row's own buttons (the quick jumps),
- * which act on that study alone. With `groups` (lib/study-groups.ts) the rows go under their group's
- * heading, each with its own Select All, and every one is drawn (cBioPortal's query page lists them
+ * which act on that study alone. With `all` every row is drawn (cBioPortal's query page lists them
  * all); without, the STUDY_ROWS_SHOWN largest.
  */
-export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit = "patients", groups, onSelect }: {
+export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit = "patients", all = false }: {
   hits: StudyInfo[];
   /** the count column: samples, written as cBioPortal's query page writes them (no separators), or patients */
   unit?: CountUnit;
   selected: string[]; onToggle: (id: string) => void;
   selectAll?: SelectAll;
   actions?: (id: string) => React.ReactNode;
-  /** the rows under group headings, and what a heading's Select All makes the selection */
-  groups?: StudyGroup<StudyInfo>[]; onSelect?: (ids: string[]) => void;
+  /** every row drawn, not only the STUDY_ROWS_SHOWN largest */
+  all?: boolean;
 }) {
   const row = (s: StudyInfo, key = s.id) => <StudyRow key={key} s={s} unit={unit} on={selected.includes(s.id)} onToggle={onToggle} actions={actions} />;
   return <>
@@ -132,22 +130,8 @@ export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit =
           <span>Cancer type</span><span className="pts">{unit === "samples" ? "Samples" : "Patients"}</span><span />
         </div>
       )}
-      {groups
-        ? groups.map((g) => {
-            const ids = g.studies.map((s) => s.id);
-            const c = groupCheck(ids, selected);
-            return (
-              <div key={(g.priority ? "p:" : "t:") + g.name} role="group" aria-label={g.name} className="contents">
-                <label className={cn("study-row study-group", g.priority && "priority")} data-tip={(c.label === "Select All" ? "select the " : "deselect the ") + ids.length + " stud" + (ids.length === 1 ? "y" : "ies") + " under " + g.name}>
-                  <Checkbox checked={c.checked} onCheckedChange={() => onSelect?.(c.next)} aria-label={c.label + " " + g.name} />
-                  <span className="groupname"><span>{g.name}</span><span className="selectall">{c.label}</span></span>
-                </label>
-                {g.studies.map((s) => row(s, g.name + "/" + s.id))}
-              </div>
-            );
-          })
-        : hits.slice(0, STUDY_ROWS_SHOWN).map((s) => row(s))}
-      {!groups && hits.length > STUDY_ROWS_SHOWN &&
+      {(all ? hits : hits.slice(0, STUDY_ROWS_SHOWN)).map((s) => row(s))}
+      {!all && hits.length > STUDY_ROWS_SHOWN &&
         <p className="note studylist-note">Showing the {STUDY_ROWS_SHOWN} largest of {hits.length.toLocaleString()} matches — refine the search.</p>}
     </div>
   </>;

@@ -14,14 +14,13 @@ import { parseQuickSelect, quickSelectStudies } from "../../lib/quick-select.ts"
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { DataTypeFilter } from "./data-type-filter.tsx";
 import { hasDataTypes, type DataTypeId } from "../../lib/data-type-filter.ts";
-import { groupStudies, priorityGroups } from "../../lib/study-groups.ts";
 import { exampleStudyQueries } from "../../lib/study-search.ts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../_ui/dialog";
 import { cn } from "../../lib/cn";
 
 const NO_CAPS = new Set<string>();
 
-export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, grouped = false, className }: {
+export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, allRows = false, className }: {
   studies: StudyInfo[];
   /** the study list is still loading: the chooser stands as a skeleton of itself */
   loading?: boolean;
@@ -38,13 +37,12 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   unit?: CountUnit;
   /** cBioPortal's "Data type" filter (data-type-filter.tsx) in place of the data Filters */
   dataTypes?: boolean;
-  /** the rows under the deployment's priority groups and then their cancer types, each with its Select All, every one drawn (lib/study-groups.ts); the search also matches those groups, with the example queries beside it */
-  grouped?: boolean;
+  /** every row drawn, as cBioPortal's query page lists them all, in place of the largest STUDY_ROWS_SHOWN; the homepage's list, with cBioPortal's example queries beside its search */
+  allRows?: boolean;
   className?: string;
 }) {
   const env = usePublicEnv();
   const quick = useMemo(() => parseQuickSelect(env.QUICK_SELECT_BUTTONS), [env.QUICK_SELECT_BUTTONS]);
-  const priority = useMemo(() => priorityGroups(env.PRIORITY_STUDIES), [env.PRIORITY_STUDIES]);
   const examples = useMemo(() => exampleStudyQueries(env.EXAMPLE_STUDY_QUERIES), [env.EXAMPLE_STUDY_QUERIES]);
   const [ownQuery, setOwnQuery] = useState("");
   const [ownCaps, setOwnCaps] = useState<Set<string>>(() => new Set());
@@ -56,7 +54,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
     for (const s of studies) n.set(s.cancerType || "Other", (n.get(s.cancerType || "Other") || 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [studies]);
-  const hits = filterStudies(studies, q, c, grouped ? priority.groups : undefined).filter((s) => (!type || (s.cancerType || "Other") === type) && hasDataTypes(s, typesTicked));
+  const hits = filterStudies(studies, q, c).filter((s) => (!type || (s.cancerType || "Other") === type) && hasDataTypes(s, typesTicked));
   const union = (ids: string[]) => onChange([...new Set([...selected, ...ids])]);
   const hitIds = new Set(hits.map((h) => h.id));
   const listed = selected.filter((id) => hitIds.has(id)).length;
@@ -92,11 +90,10 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
       <div className="min-w-0">
         <StudySearch query={q} onQuery={onQuery ?? setOwnQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length}
           filter={dataTypes ? <DataTypeFilter all={studies} shown={hits} checked={typesTicked} onChecked={setTypesTicked} /> : undefined}
-          examples={grouped ? examples : undefined} />
+          examples={allRows ? examples : undefined} />
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
           {/* the portal's quick select (lib/quick-select.ts), shown, as there, while no search or filter narrows the list */}
           {quick.error && <span className="text-sm text-destructive">{quick.error}</span>}
-          {grouped && priority.error && <span className="text-sm text-destructive">{priority.error}</span>}
           {!q.trim() && !c.size && !typesTicked.length && quick.buttons.length > 0 && <>
             <span className="text-sm text-muted-foreground">Quick select:</span>
             {quick.buttons.map((b) => {
@@ -118,7 +115,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
           <Button variant="ghost" size="xs" className={CHIP} disabled={!selected.length} onClick={() => onChange([])}>clear selection</Button>
         </div>
         <StudyRows hits={hits} selected={selected} actions={actions} unit={unit}
-          groups={grouped ? groupStudies(hits, priority.groups) : undefined} onSelect={onChange}
+          all={allRows}
           onToggle={(id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])}
           selectAll={{
             label: "Select all " + hits.length.toLocaleString() + " listed",
@@ -160,15 +157,18 @@ function StudyChooserSkeleton({ className }: { className?: string }) {
 }
 
 /**
- * cBioPortal's count line (StudySelectorStats): "N studies available (M samples)", or "N studies
- * selected (M samples)" with Deselect all; its numbers as it writes them, without separators. With
- * `onShow`, the "selected" line is a link to the selected studies alone, as the portal's is.
+ * The count line under the study list, after cBioPortal's (StudySelectorStats): "N studies
+ * available (M samples, P patients)", or "N studies selected (M samples, P patients)" with Deselect
+ * all; its numbers as it writes them, without separators. The portal counts samples alone; both are
+ * shown here (JJ's design review, #518). With `onShow`, the "selected" line is a link to the
+ * selected studies alone, as the portal's is.
  */
 export function SelectionStats({ studies, selected, onClear, onShow, loading }: { studies: StudyInfo[]; selected: string[]; onClear?: () => void; onShow?: () => void; loading?: boolean }) {
   if (loading) return <span data-tw className="skeleton inline-block h-4 w-56 align-middle" role="status" aria-label="counting studies" />;
   const st = selectionStats(studies, selected, "samples");
-  const words = <><strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples)</>;
-  const sum = "the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples; a sample in two studies counts twice";
+  const pts = selectionStats(studies, selected, "patients").count;
+  const words = <><strong className="tabular-nums">{st.studies}</strong> {st.noun} {st.verb} (<strong className="tabular-nums">{st.count}</strong> samples, <strong className="tabular-nums">{pts}</strong> patients)</>;
+  const sum = "the sum of each " + (st.verb === "selected" ? "selected" : "listed") + " study's samples and patients; one in two studies counts twice";
   return (
     <span data-tw className="inline-flex flex-wrap items-baseline gap-x-2 text-md">
       {onShow && st.verb === "selected"
