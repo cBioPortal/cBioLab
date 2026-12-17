@@ -3,7 +3,8 @@
 > **Before touching federation, explore, or MCP tools, read
 > [`docs/DATA-BOUNDARY.md`](docs/DATA-BOUNDARY.md).** Patient-level data must never leave the
 > database that holds it except to a participant entitled to it. That rule outranks any feature
-> request; it is enforced by `test/boundary.test.ts` (`npm run test:boundary`), and those tests
+> request; for a study held as aggregate-only, [`docs/AGGREGATE-ONLY.md`](docs/AGGREGATE-ONLY.md) says
+> exactly what may be answered. It is enforced by `test/boundary.test.ts` (`npm run test:boundary`), and those tests
 > are mutation-verified to actually fail when the boundary is weakened.
 >
 > A gitignored `HANDOFF.local.md` beside this file, if your machine has one, holds that machine's
@@ -22,7 +23,9 @@ document to ClickHouse SQL; clients never send SQL. Live at https://cbiolab.verc
 
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the map of the code — diagrams of the system and
 of how a request is processed, then each part and the one place each rule lives. Read the section
-for the area you are changing first. The parts most changes touch:
+for the area you are changing first, and the document its entry links to. **It stays a map**: a part's
+responsibility, place, dependencies and the rule it owns, in a few lines. How a feature behaves goes in
+that linked document or a `README.md` beside the code, never there. The parts most changes touch:
 
 - **The document → SQL.** `lib/cohort2.ts` compiles cohorts; `lib/analysis.ts` `runAnalysis(doc)`
   evaluates them and hands each view to its runner.
@@ -103,10 +106,14 @@ withdrawn by their owner — before changing how a page reads or writes its URL)
    entry there. Never add an id-returning path to `AggregateResolver` / `RemoteAggregateResolver`. A
    statement's type says what its rows may hold (`lib/sql-kinds.ts`); only `PatientLevelResolver`
    runs `PatientSql`.
+   **A study of our own held as aggregate-only promises more** ([`docs/AGGREGATE-ONLY.md`](docs/AGGREGATE-ONLY.md),
+   the specification): no cohort under the minimum, and no small count in any answer, nor one a subtraction
+   within it gives. A query with no rule for its small counts is refused; only a granted group is exempt, on
+   the routes that ask. A change to any of this edits that page in the same PR.
 11. **Results are cached** (`lib/next-cache.ts`). Only a returned value is stored: a refusal, a
    partial answer or an abandoned query must THROW, or it is served to everyone for a day. Read
    through `throughCache`, and make everything that changes the answer an argument of the cached
-   function. Details: ARCHITECTURE.md, "The result cache".
+   function. Details: [`CACHE.md`](docs/CACHE.md).
 12. **Every view states how its numbers were computed, and that statement is checked.** A result
    carries a method record (`lib/method.ts`) with a Python script that recomputes its numbers; **a
    change to how a view computes updates its method builder in the same commit**, and

@@ -6,7 +6,7 @@ export interface EnrichmentTrace {
   alteration: string;
   measure: "driver" | "any"; oncokbPin: string | null; cohorts: string[]; minAltered: number;
   test: string; two: boolean;
-  perSite: { cohort: string; study: string; genes: number; wes: number }[];
+  perSite: { cohort: string; study: string; genes: number; wes: number | null }[];
   tested: number; untested: number;
   /** tested genes under minAltered, not listed */
   hidden?: number;
@@ -19,7 +19,7 @@ export function enrichmentMethod(t: EnrichmentTrace): MethodRecord {
     kind: "fetch" as const, title: "Count altered and profiled samples per gene",
     detail: "The enrichment queries above: per gene, samples with any " + (t.measure === "driver" ? "OncoKB driver (" + t.oncokbPin + ") among " : "") + t.alteration +
       "; per gene, samples one of whose panels for those types' profiles lists it (each sample once, grouped by its set of panels; copy number from the discrete profile); and the samples with a whole-exome profile among them, profiled for every gene.",
-    scope: s.cohort + " · " + s.study, rowsOut: s.genes, params: [["whole-exome samples", s.wes.toLocaleString("en-US")]],
+    scope: s.cohort + " · " + s.study, rowsOut: s.genes, params: [["whole-exome samples", s.wes === null ? "not reported by an aggregate-only study" : s.wes.toLocaleString("en-US")]],
   }));
   steps.push({ kind: "transform", title: "Profiled = panel samples + whole-exome samples, summed across studies",
     detail: "A sample altered in a gene its panel does not list still counts as measured. Every altered gene profiled in each cohort is tested, as cBioPortal tests them; one not profiled in a cohort is not. Genes with fewer than " + t.minAltered +

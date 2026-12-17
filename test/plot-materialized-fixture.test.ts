@@ -243,7 +243,9 @@ describe("E a resolver's plot on connection b", () => {
       return { data, withs };
     } finally { delete process.env[FLAG]; }
   }
-  after(() => { setChTransport(null); delete process.env[FLAG]; });
+  // the fixture's boxes hold few patients, which an aggregate-only study refuses at its usual minimum
+  before(() => { process.env.AGGREGATE_ONLY_MIN_COUNT = "1"; });
+  after(() => { setChTransport(null); delete process.env[FLAG]; delete process.env.AGGREGATE_ONLY_MIN_COUNT; });
 
   for (const kind of ["patient-level", "aggregate-only"] as const) {
     for (const [shape, spec] of [["scatter", SCATTER], ["box", BOX]] as const) {

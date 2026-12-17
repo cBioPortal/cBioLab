@@ -14,6 +14,13 @@
 //       as a set, since their order is arbitrary even in the full explore), attrs (as a set, for the
 //       same reason), patients, samples, sequenced
 //
+// And who may be explored together (rule W6, test/explore-withhold.test.ts), at the same route:
+//
+//   W6  a selection holding an aggregate-only study and anything beside it (an ordinary study, another
+//       aggregate-only one, a peer's, itself again) is refused, naming it, before a count is asked of
+//       the warehouse or a peer; alone it is answered, and so are several ordinary studies. These run
+//       without the fixture, on a warehouse that answers every statement but the study list with no rows
+//
 // The route is driven whole, through its POST handler, with the committed fixture study
 // (test/fixtures/peer-study) as the primary warehouse: CLICKHOUSE_* are pointed where CLICKHOUSE2_*
 // say the fixture is (`npm run peer-db` prints the lines; scripts/gate.sh sets them), and the file is
@@ -32,6 +39,8 @@ register("data:text/javascript," + encodeURIComponent(HOOK));
 
 const FIXTURE = "cbiolab_peer_fixture";
 const REMOTE = "remote_stub_study";
+const REMOTE2 = "remote_stub_two";
+const HELD = "held_stub_study", OPEN = "open_stub_study";
 const PEER = "http://peer.invalid/api/federation/v1/";
 const noDb = process.env.CLICKHOUSE2_LABEL === "fixture peer" ? false : "needs the fixture study: CLICKHOUSE2_* from `npm run peer-db`";
 if (!noDb) {
@@ -39,9 +48,12 @@ if (!noDb) {
   process.env.CLICKHOUSE_USER = process.env.CLICKHOUSE2_USER;
   process.env.CLICKHOUSE_PASSWORD = process.env.CLICKHOUSE2_PASSWORD;
   process.env.CLICKHOUSE_DB = process.env.CLICKHOUSE2_DB;
-  process.env.RESULT_CACHE = "off";
-  process.env.FEDERATION_PEERS = REMOTE + "=" + PEER;
+} else {
+  process.env.CLICKHOUSE_URL = "http://primary.invalid";
+  process.env.CLICKHOUSE_DB = "cbio_a";
 }
+process.env.RESULT_CACHE = "off";
+process.env.FEDERATION_PEERS = REMOTE + "=" + PEER + "," + REMOTE2 + "=" + PEER;
 for (const k of ["CLICKHOUSE2_URL", "CLICKHOUSE2_USER", "CLICKHOUSE2_PASSWORD", "CLICKHOUSE2_DB", "CLICKHOUSE2_LABEL",
   "CH_RUN_CACHE", "LOOPBACK_PEER", "AGGREGATE_ONLY_INSTANCES", "AGGREGATE_ONLY_STUDIES"]) delete process.env[k];
 
@@ -58,11 +70,12 @@ const PEER_FACETS = {
 const peerCalls: { op: string; body: Row }[] = [];
 /** every statement the route sent, for the request in flight */
 let sent: string[] = [];
+/** W6: answer every statement with no rows instead of sending it */
+let standIn = false;
 
 let POST: (req: Request) => Promise<Response>;
 const realFetch = globalThis.fetch;
 before(async () => {
-  if (noDb) return;
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith(PEER)) {
@@ -74,12 +87,17 @@ before(async () => {
     return realFetch(url, init);
   }) as typeof fetch;
   const { setChTransport } = await import("../lib/ch.ts");
-  setChTransport(async (st, send) => { sent.push(st.query); return send(); });
+  setChTransport(async (st, send) => {
+    sent.push(st.query);
+    // the study list, read once per process: the fixture and W6's stand-in studies
+    const data = /AS id, name FROM \w+\.cancer_study\b/.test(st.query) ? [FIXTURE, HELD, OPEN].map((id) => ({ id, name: id })) : [];
+    return standIn || data.length ? JSON.stringify({ meta: [], data, rows: data.length }) : send();
+  });
   ({ POST } = await import("../app/api/explore/route.ts"));
 });
 after(async () => {
   globalThis.fetch = realFetch;
-  if (!noDb) (await import("../lib/ch.ts")).setChTransport(null);
+  (await import("../lib/ch.ts")).setChTransport(null);
 });
 
 async function explore(body: Row): Promise<{ j: Row; sent: string[] }> {
@@ -142,6 +160,50 @@ describe("E4 the route", () => {
     assert.deepEqual(j.clinical, PEER_FACETS.clinical);
     assert.deepEqual(j.events, PEER_FACETS.events);
     assert.deepEqual(j.caseLists, PEER_FACETS.caseLists);
+  });
+});
+
+describe("W6 an aggregate-only study is explored alone", () => {
+  before(() => { standIn = true; });
+  after(() => { standIn = false; for (const k of ["AGGREGATE_ONLY_STUDIES", "AGGREGATE_ONLY_INSTANCES"]) delete process.env[k]; });
+  /** the route's answer, and whether it asked the warehouse or a peer for a count */
+  async function ask(studies: string[], hold: { studies?: string; instances?: string }) {
+    process.env.AGGREGATE_ONLY_STUDIES = hold.studies ?? "";
+    process.env.AGGREGATE_ONLY_INSTANCES = hold.instances ?? "";
+    sent = []; peerCalls.length = 0;
+    const r = await POST(new Request("http://app.invalid/api/explore", { method: "POST", body: JSON.stringify({ studies }) }));
+    return { status: r.status, j: await r.json() as Row, counted: sent.some((q) => /\b(count|uniqExact)\(/.test(q)) || peerCalls.some((c) => c.op === "facets") };
+  }
+  const LISTED = { studies: HELD + " " + FIXTURE }, WHOLE = { instances: "a" };
+  // [name, selection, what is held, the studies the refusal may name]
+  for (const [name, studies, hold, held] of [
+    ["before an ordinary study", [HELD, OPEN], LISTED, [HELD]],
+    ["after an ordinary study", [OPEN, HELD], LISTED, [HELD]],
+    ["beside another aggregate-only study", [HELD, FIXTURE], LISTED, [HELD, FIXTURE]],
+    ["beside itself", [HELD, HELD], LISTED, [HELD]],
+    ["before a peer's study", [HELD, REMOTE], LISTED, [HELD]],
+    ["after a peer's study", [REMOTE, HELD], LISTED, [HELD]],
+    ["its whole connection held, beside another of its studies", [OPEN, HELD], WHOLE, [OPEN, HELD]],
+    ["its whole connection held, after a peer's study", [REMOTE, HELD], WHOLE, [HELD]],
+  ] as [string, string[], typeof LISTED | typeof WHOLE, string[]][]) test("W6 " + name + ": refused, naming it", async () => {
+    const { status, j, counted } = await ask(studies, hold);
+    assert.equal(status, 400);
+    assert.equal(counted, false, "no count was asked for");
+    assert.match(j.error, /aggregate-only/);
+    assert.ok(held.some((s) => j.error.includes(s)), j.error);
+    for (const s of studies) if (!held.includes(s)) assert.ok(!j.error.includes(s), "names " + s + ", which is not held: " + j.error);
+  });
+  for (const [name, studies, hold, withheld] of [
+    ["an aggregate-only study alone", [HELD], LISTED, 10],
+    ["one alone, its whole connection held", [HELD], WHOLE, 10],
+    ["two ordinary studies", [OPEN, FIXTURE], { studies: HELD }, undefined],
+    ["an ordinary study and a peer's", [OPEN, REMOTE], LISTED, undefined],
+    ["two studies of a peer, this deployment's connection held", [REMOTE, REMOTE2], WHOLE, undefined],
+  ] as [string, string[], typeof LISTED | typeof WHOLE, number | undefined][]) test("W6 " + name + ": answered", async () => {
+    const { status, j, counted } = await ask(studies, hold);
+    assert.equal(status, 200, j.error);
+    assert.equal(j.withheld, withheld);
+    assert.ok(counted, "counts were asked for");
   });
 });
 
