@@ -117,27 +117,28 @@ What was picked, by screen:
 
 | Screen | Picked | Pull request |
 |---|---|---|
-| Header | cBioPortal's logo and menu, on every page (After), with the light/dark switch, Copy link, import data (local) and sign-in | #526 |
+| Header | cBioPortal's logo and menu, on every page (After). The light/dark switch, Copy link, import data (local) and sign-in show only with labs on; without it the page follows the system's light or dark | #526 |
 | cBioLab's own links | Hidden by default. `?labs=on` shows them on a line under the header and is kept in the browser's localStorage; `?labs=off` turns it off (`lib/labs.ts`) | #526 |
 | Homepage | No Example Queries column (Before); the blurb and the AACR GENIE notice (After) | #526 |
-| Cancer types | No nested OncoTree tree (Before): a flat side list and one heading per cancer type under the priority groups | #528, #530 |
+| Cancer types | No nested OncoTree tree (Before): a flat side list; the study list itself is one plain list, with no priority group or cancer type headings, every study drawn | #528 |
 | Action buttons | Before styles: Query By Gene solid, Explore Selected Studies outlined; the portal's words kept | #531 |
-| Study list | The selection count just under the list (Before); both quick select buttons, the portal's icons on each row, the Data type filter (After) | #524, #525, #527, #528 |
-| Gene form | The modal dialog (Before), made larger; no "Selected Studies: … Modify" line, no example gene list ("User-defined List") dropdown, no OQL hint link | #520, #523, #525 |
+| Study list | The selection count once, just under the list (Before), in samples and patients; both quick select buttons, the portal's icons on each row, the Data type filter (After) | #520, #524, #527, #528 |
+| Gene form | The modal dialog (Before), made larger; no "Selected Studies: … Modify" line, no example gene list ("User-defined List") dropdown, no OQL hint link | #520, #525 |
 | Gene check pane | cBioLab's pane (Before), with buttons on each line: Remove for a symbol not found, Use for each choice of an alias or ambiguous symbol; no portal validator line | #520 |
 | OQL help | cBioLab's (Before) | #525 |
 | Look | The portal's colours and type on the homepage (After), with a dark version | #531 |
 
 Effect on the plan in §5:
 
-- Steps 5, 8 and 12 are dropped. #523 and #530 now change nothing and are kept only so the stack merges in order.
+- Steps 5, 8 and 12 are dropped. #523 and #530 changed nothing after the review and are closed; #524 now sits on #520 and #531 on #529.
 - Steps 4, 7 and 13 are changed as the table says.
 - Steps 1–3, 6, 9–11 and 14 stand as built.
 
-Still open from the review:
+Settled after the review (JJ, 2026-12-17):
 
-- Whether the count beside the chooser's heading should also go, and whether it should read samples or patients.
-- Whether the study list should drop the priority groups and type headings entirely, not only the tree.
+- **The count shows once, under the list**, in samples and patients; the count beside the chooser's heading is gone (#520).
+- **The study list is one plain list.** The priority groups and cancer type headings are dropped, with `PRIORITY_STUDIES`; the search no longer matches groups (#528, #529).
+- **cBioLab's own header tools need the labs flag:** the light/dark switch, Copy link, import data and sign-in (#526).
 
 ## Sign-off
 
