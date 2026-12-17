@@ -59,7 +59,6 @@ export function QueryFlow({ initial, onStudies, explore = true, aboveList, class
       <QueryGenesDialog target={asking} names={names} onClose={() => setAsking(null)} />
       <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2.5">
         <h2 className="m-0 text-lg font-semibold">Select Studies for Visualization &amp; Analysis:</h2>
-        <SelectionStats studies={studies} selected={chosen} loading={loading} onClear={() => choose([])} />
         <a className="ml-auto text-md text-link underline" href={HOMEPAGE_HELP} target="_blank" rel="noreferrer">Help <BookOpen className="inline size-3.5 align-[-0.1em]" aria-hidden="true" /></a>
       </div>
       {filters.length > 0 && (
@@ -76,9 +75,9 @@ export function QueryFlow({ initial, onStudies, explore = true, aboveList, class
           query: { title: "query " + id + " alone", onClick: () => setAsking({ studies: [id], filters: [] }) },
           addData: { title: "explore " + id + " and add custom data to it", href: addDataHref(id) },
         }} />} />
-      {/* the count on the left, the two ways on centred on the bar (a third, empty column balances the count) */}
+      {/* the count (once, under the list), on the left, the two ways on centred on the bar (a third, empty column balances the count) */}
       <div className="sticky bottom-0 z-10 -mx-4.5 -mb-4 mt-4 grid grid-cols-1 items-center gap-2.5 rounded-b-lg border-t bg-card px-4.5 py-3 sm:grid-cols-[1fr_auto_1fr]">
-        <span className="justify-self-center sm:justify-self-start"><SelectionStats studies={studies} selected={chosen} loading={loading} /></span>
+        <span className="justify-self-center sm:justify-self-start"><SelectionStats studies={studies} selected={chosen} loading={loading} onClear={() => choose([])} /></span>
         <div className="flex flex-wrap justify-center gap-2.5">
           <Button className="querybygene" disabled={!!queryWhy} data-tip={queryWhy || "Continue to query configuration"}
             onClick={() => setAsking({ studies: chosen, filters, query: initial.query,
