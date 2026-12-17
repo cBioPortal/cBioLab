@@ -37,8 +37,3 @@ test("EXAMPLES_URL is an http(s) URL without a trailing slash, or nothing", () =
   assert.throws(() => parseExamplesUrl("ftp://x"), /http\(s\)/);
   assert.throws(() => parseExamplesUrl("cbiolab"), /not a URL/);
 });
-
-test("the default public names include PRIORITY_STUDIES, which the homepage's grouped study list reads", () => {
-  assert.ok(DEFAULT_PUBLIC_ENV.includes("PRIORITY_STUDIES"));
-  assert.deepEqual(publicEnv({ PRIORITY_STUDIES: "Mine#a,b", CLICKHOUSE_URL: "u" }), { PRIORITY_STUDIES: "Mine#a,b" });
-});

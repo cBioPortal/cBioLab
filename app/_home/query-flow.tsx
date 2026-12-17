@@ -4,8 +4,8 @@
 // cBioPortal's words and with its sample counts (StudySelectorStats, QueryContainer). The
 // homepage holds it full width and keeps the selection in its URL; the Results page's "Modify
 // query" opens it in a dialog with what the page queried, the gene dialog starting from the page's
-// genes, and without the way into Explore. The list is grouped as the portal's is
-// (lib/study-groups.ts), its count opens the selected studies alone, and a row's icons are the
+// genes, and without the way into Explore. The list is one plain list with every study drawn (JJ's
+// design review, #518: no priority groups or cancer type headings), its count opens the selected studies alone, and a row's icons are the
 // portal's own: its description, its PubMed record and its summary, which is this study in the lab's
 // Explore.
 import { useState } from "react";
@@ -70,7 +70,7 @@ export function QueryFlow({ initial, onStudies, explore = true, aboveList, class
         </div>
       )}
       {aboveList}
-      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples" dataTypes grouped
+      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples" dataTypes allRows
         actions={rowActions} />
       <SelectedStudiesDialog open={showSelected} onClose={() => setShowSelected(false)} studies={studies} selected={chosen} onChange={choose}
         unit="samples" actions={rowActions} />

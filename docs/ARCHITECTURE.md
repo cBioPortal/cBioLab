@@ -445,8 +445,8 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   data Filters — on the homepage the portal's "Data type" filter in their place, its counts each
   study's sample lists as cBioPortal's backend counts them (`lib/study-list.ts` `dataTypesSql`,
   `lib/data-type-filter.ts`) — the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`;
-  on the homepage every row is drawn, under the deployment's priority groups and then a heading per
-  cancer type, each with its Select All (`lib/study-groups.ts`), the count opens the selected studies
+  on the homepage every row is drawn in one plain list (no priority groups or cancer type headings:
+  the #518 design review), the count under the list opens the selected studies
   alone, and a row's icons are the portal's (`PortalRowActions`): its description, PubMed and its
   summary, which is the lab's Explore of that study),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,

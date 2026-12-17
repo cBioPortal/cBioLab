@@ -14,13 +14,12 @@ import { parseQuickSelect, quickSelectStudies } from "../../lib/quick-select.ts"
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { DataTypeFilter } from "./data-type-filter.tsx";
 import { hasDataTypes, type DataTypeId } from "../../lib/data-type-filter.ts";
-import { groupStudies, priorityGroups } from "../../lib/study-groups.ts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../_ui/dialog";
 import { cn } from "../../lib/cn";
 
 const NO_CAPS = new Set<string>();
 
-export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, grouped = false, className }: {
+export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, allRows = false, className }: {
   studies: StudyInfo[];
   /** the study list is still loading: the chooser stands as a skeleton of itself */
   loading?: boolean;
@@ -37,13 +36,12 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   unit?: CountUnit;
   /** cBioPortal's "Data type" filter (data-type-filter.tsx) in place of the data Filters */
   dataTypes?: boolean;
-  /** the rows under the deployment's priority groups and then their cancer types, each with its Select All, every one drawn (lib/study-groups.ts) */
-  grouped?: boolean;
+  /** every row drawn, as cBioPortal's query page lists them all, in place of the largest STUDY_ROWS_SHOWN */
+  allRows?: boolean;
   className?: string;
 }) {
   const env = usePublicEnv();
   const quick = useMemo(() => parseQuickSelect(env.QUICK_SELECT_BUTTONS), [env.QUICK_SELECT_BUTTONS]);
-  const priority = useMemo(() => priorityGroups(env.PRIORITY_STUDIES), [env.PRIORITY_STUDIES]);
   const [ownQuery, setOwnQuery] = useState("");
   const [ownCaps, setOwnCaps] = useState<Set<string>>(() => new Set());
   const [type, setType] = useState<string | null>(null);
@@ -93,7 +91,6 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
           {/* the portal's quick select (lib/quick-select.ts), shown, as there, while no search or filter narrows the list */}
           {quick.error && <span className="text-sm text-destructive">{quick.error}</span>}
-          {grouped && priority.error && <span className="text-sm text-destructive">{priority.error}</span>}
           {!q.trim() && !c.size && !typesTicked.length && quick.buttons.length > 0 && <>
             <span className="text-sm text-muted-foreground">Quick select:</span>
             {quick.buttons.map((b) => {
@@ -115,7 +112,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
           <Button variant="ghost" size="xs" className={CHIP} disabled={!selected.length} onClick={() => onChange([])}>clear selection</Button>
         </div>
         <StudyRows hits={hits} selected={selected} actions={actions} unit={unit}
-          groups={grouped ? groupStudies(hits, priority.groups) : undefined} onSelect={onChange}
+          all={allRows}
           onToggle={(id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])}
           selectAll={{
             label: "Select all " + hits.length.toLocaleString() + " listed",
