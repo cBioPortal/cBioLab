@@ -1,6 +1,6 @@
 # Parity comparison — Home › Query page (no spec file yet)
 
-- **Date:** 2026-12-15
+- **Date:** 2026-12-15; design review added 2026-12-17 (§7)
 - **cBioLab:** master `c80a8aa`
 - **Legacy:** cbioportal-frontend master `704c8ba` (2026-12-15)
 - **Method:** code reading only. Neither app was run and no screenshots were taken. The legacy side uses the frontend's default server config; cbioportal.org's own config (blurb, quick select buttons, example study queries, gene lists, Quick Search, OQL wizard) was not read.
@@ -8,6 +8,8 @@
 - **Code paths (legacy):** `src/pages/home/HomePage.tsx`, `src/shared/components/query/` (`QueryContainer`, `CancerStudySelector`, `studyList/StudyList`, `StudySearch`, `DataTypeFilter`, `QuickSelectButtons`, `StudySelectorStats`, `GeneSetSelector`, `QueryStore`, `QueryStoreUtils`), `src/shared/components/GeneSelectionBox/`, `src/shared/components/rightbar/RightBar.tsx`, `src/appShell/App/PortalHeader.tsx`, `src/routes.tsx`
 
 The legacy spec has no file for the home and query page, so this is not scored ID by ID like the other scorecards here. It compares the two pages area by area, using the same verdicts (see [README](README.md)), and ends with an ordered plan to sign off. Tracking issue: #518. Parent goal: #515.
+
+The plan was built as draft pull requests #520 and #523–#532, then reviewed from screenshots of both versions. That review changed several steps; §7 records what was picked, and it wins wherever it differs from §3 to §5.
 
 ---
 
@@ -78,16 +80,16 @@ In order, smallest high-value first. Items 1 and 2 let the query page roll out o
 - [ ] **1. Submit to legacy Results (M).** Submit Query opens `/results/oncoprint` with `cancer_study_list`, `case_set_id`, `profileFilter` and `gene_list`, behind a deployment setting so it can be switched back. A user-defined case list goes out as `case_set_id=-1` with `case_ids`. Lift the 12-gene limit in this mode and keep only the product limit. Files: `app/portal/query-editor.tsx`, `lib/legacy-link.ts`, `lib/query-options.ts`, `lib/results-settings.ts`.
 - [ ] **2. Explore to legacy Study View (S).** Explore Selected Studies opens `/study?id=…` in the same mode, refused above `studyview_max_samples_selected` with the legacy tooltip. Files: `app/_home/query-flow.tsx`.
 - [ ] **3. Legacy words and counts (S).** "Select Studies for Visualization & Analysis:", sample counts, "Query By Gene" OR "Explore Selected Studies", "Submit Query", "Enter HUGO Gene Symbols, Gene Aliases, or OQL", the OQL hint link, a Help link. Files: `query-flow.tsx`, `study-chooser.tsx`, `study-list.tsx`, `GeneQueryDialog.tsx`.
-- [ ] **4. Gene messages and refusals (S–M).** "Invalid gene symbols." with click-to-replace, the invalid-OQL message, "Please edit the gene symbols.", and the single-study "… specified in OQL, but no … profile is available" checks. Files: `GeneQueryDialog.tsx`, `lib/gene-query.ts`, `lib/query-options.ts`.
-- [ ] **5. Example gene lists (S).** A dropdown above the gene box: "User-defined List" plus the legacy 34 lists, or a deployment's own. Files: `GeneQueryDialog.tsx`, a new example gene lists module in `lib/`.
+- [ ] **4. Gene messages and refusals (S–M).** *Design review: the portal's validator line is not used; each line of cBioLab's check pane gets its own fix buttons instead (§7).* "Invalid gene symbols." with click-to-replace, the invalid-OQL message, "Please edit the gene symbols.", and the single-study "… specified in OQL, but no … profile is available" checks. Files: `GeneQueryDialog.tsx`, `lib/gene-query.ts`, `lib/query-options.ts`.
+- [ ] ~~**5. Example gene lists (S).**~~ *Dropped in the design review (§7).* A dropdown above the gene box: "User-defined List" plus the legacy 34 lists, or a deployment's own. Files: `GeneQueryDialog.tsx`, a new example gene lists module in `lib/`.
 - [ ] **6. Quick select from config (S).** Buttons from deployment config, set to cbioportal.org's. Files: `study-chooser.tsx`, `app/_env`.
-- [ ] **7. Portal page frame (M).** cBioPortal header and logo, site blurb, AACR GENIE notice, a right column with Example Queries; hide Saved work, Clear cache and the dark mode switch on this deployment. Files: `app/_home/HomePage.tsx`, `app/_ui/site-header.tsx`, a new right-column component.
-- [ ] **8. Query form in the page (M).** After Query By Gene, fold the list into "Selected Studies: … (N total samples) [Modify]" and show profiles, case set and genes below with a large Submit Query. `GeneQueryEditor` already works outside a dialog. Files: `query-flow.tsx`, `app/portal/query-editor.tsx`, `GeneQueryDialog.tsx`.
+- [ ] **7. Portal page frame (M).** *Changed in the design review: the header on every page, dark mode kept, no right column, cBioLab's links behind a labs flag (§7).* cBioPortal header and logo, site blurb, AACR GENIE notice, a right column with Example Queries; hide Saved work, Clear cache and the dark mode switch on this deployment. Files: `app/_home/HomePage.tsx`, `app/_ui/site-header.tsx`, a new right-column component.
+- [ ] ~~**8. Query form in the page (M).**~~ *Dropped in the design review: the form stays in a larger dialog (§7).* After Query By Gene, fold the list into "Selected Studies: … (N total samples) [Modify]" and show profiles, case set and genes below with a large Submit Query. `GeneQueryEditor` already works outside a dialog. Files: `query-flow.tsx`, `app/portal/query-editor.tsx`, `GeneQueryDialog.tsx`.
 - [ ] **9. Data type filter (M).** Legacy options with study and sample counts. Files: `study-list.tsx`, `app/api/studies`.
 - [ ] **10. Study list and rows (M).** Grouped under cancer type headings with a Select All each, every study shown, show-selected-only from the count, legacy row icons (info, study summary, PubMed, lock). Files: `study-list.tsx`, `app/_studies/study-actions.tsx`, `app/api/studies`.
 - [ ] **11. Search syntax (M).** OR, `-term`, quoted phrases, and the example query menu. Files: `study-list.tsx`, a small parser in `lib`.
-- [ ] **12. Cancer type tree (M).** OncoTree hierarchy, Ctrl-click for several, marks on types holding selected studies. Files: `study-chooser.tsx`, `app/api/studies`.
-- [ ] **13. Look (M).** Helvetica Neue, `#3786c2` buttons, white background and the light blue cancer type panel, scoped to this page. Files: `app/globals.css` and the components above.
+- [ ] ~~**12. Cancer type tree (M).**~~ *Dropped in the design review: the cancer types stay flat (§7).* OncoTree hierarchy, Ctrl-click for several, marks on types holding selected studies. Files: `study-chooser.tsx`, `app/api/studies`.
+- [ ] **13. Look (M).** *Changed in the design review: with a dark version (§7).* Helvetica Neue, `#3786c2` buttons, white background and the light blue cancer type panel, scoped to this page. Files: `app/globals.css` and the components above.
 - [ ] **14. Study View hand-over (S).** Read `legacyStudySubmission` from localStorage so the legacy Study View's Query button still works when both run on one domain. Files: `app/_home/HomePage.tsx`.
 - [ ] **15. Old links (M).** `/index.do`, `/cross_cancer.do` and legacy query URLs, only if cBioLab serves more than `/`. Files: a new redirect route, `lib/legacy-link.ts`.
 - [ ] **16. Virtual studies (L).** A signed-in user's virtual studies in the list, with delete, restore and share; depends on sign-in and the session service. Files: `study-list.tsx`, a new API route.
@@ -99,6 +101,43 @@ Left out: the MutSig and GISTIC pickers, which legacy no longer opens.
 - The look, from running both apps side by side. Needed before sign-off.
 - cbioportal.org's own server config.
 - Virtual studies, sign-in and restricted-study locks, which need a backend and a login.
+
+## 7. Design review (2026-12-17)
+
+JJ compared screenshots of cBioLab before the rewrite (master `493a139`) and after it (the top of the stack, #532), in light and dark, and picked screen by screen. The principles behind the picks:
+
+- **cBioLab before the rewrite is the base.** The portal's words, counts and controls are brought in where they help a portal user; its layout is not copied for its own sake.
+- **Dark mode stays.** Every page, the portal-styled homepage included, follows the reader's light or dark choice.
+- **One column.** No examples sidebar (Example Queries or a right column).
+- **The OQL help stays as cBioLab had it**, not grown to fill the page.
+- **cBioPortal's header on every page.** cBioLab's own pages and tools are reached through a labs flag.
+- **UI pull requests carry screenshots**, so a page signed off here is reviewed by eye before it changes.
+
+What was picked, by screen:
+
+| Screen | Picked | Pull request |
+|---|---|---|
+| Header | cBioPortal's logo and menu, on every page (After), with the light/dark switch, Copy link, import data (local) and sign-in | #526 |
+| cBioLab's own links | Hidden by default. `?labs=on` shows them on a line under the header and is kept in the browser's localStorage; `?labs=off` turns it off (`lib/labs.ts`) | #526 |
+| Homepage | No Example Queries column (Before); the blurb and the AACR GENIE notice (After) | #526 |
+| Cancer types | No nested OncoTree tree (Before): a flat side list and one heading per cancer type under the priority groups | #528, #530 |
+| Action buttons | Before styles: Query By Gene solid, Explore Selected Studies outlined; the portal's words kept | #531 |
+| Study list | The selection count just under the list (Before); both quick select buttons, the portal's icons on each row, the Data type filter (After) | #524, #525, #527, #528 |
+| Gene form | The modal dialog (Before), made larger; no "Selected Studies: … Modify" line, no example gene list ("User-defined List") dropdown, no OQL hint link | #520, #523, #525 |
+| Gene check pane | cBioLab's pane (Before), with buttons on each line: Remove for a symbol not found, Use for each choice of an alias or ambiguous symbol; no portal validator line | #520 |
+| OQL help | cBioLab's (Before) | #525 |
+| Look | The portal's colours and type on the homepage (After), with a dark version | #531 |
+
+Effect on the plan in §5:
+
+- Steps 5, 8 and 12 are dropped. #523 and #530 now change nothing and are kept only so the stack merges in order.
+- Steps 4, 7 and 13 are changed as the table says.
+- Steps 1–3, 6, 9–11 and 14 stand as built.
+
+Still open from the review:
+
+- Whether the count beside the chooser's heading should also go, and whether it should read samples or patients.
+- Whether the study list should drop the priority groups and type headings entirely, not only the tree.
 
 ## Sign-off
 
