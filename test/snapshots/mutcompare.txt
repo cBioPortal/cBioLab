@@ -4,7 +4,7 @@ Cohorts:
 - Basal-like: 171 patients — SUBTYPE in [BRCA_Basal]
 - Luminal A: 499 patients — SUBTYPE in [BRCA_LumA]
 
-TP53 mutations: (A) Basal-like 153 of 171 profiled patients mutated vs (B) Luminal A 53 of 499 profiled patients mutated; Fisher exact two-sided p for all mutations < 1e-10.
+TP53 mutations: (A) Basal-like 153 of 171 profiled patients mutated vs (B) Luminal A 53 of 499 profiled patients mutated; Fisher exact two-sided test for all mutations: p < 10⁻¹⁰.
   132 protein changes; 7 at q<0.05. Most significant:
     R342*: Basal-like 6 (3.51%), Luminal A 0 (0%), p=0.0003, q=0.0269, enriched in Basal-like
     R175H: Basal-like 9 (5.26%), Luminal A 4 (0.80%), p=0.0010, q=0.0269, enriched in Basal-like

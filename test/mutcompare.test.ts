@@ -81,7 +81,7 @@ test("the figure draws both halves, each stem tagged with its group and codon, a
   assert.match(svg, /5\.3% \(9 mutated of 171 profiled patients\)/);
   assert.match(svg, /\(A\) Basal/);
   const cap = mutcompareCaption({ mutcompare: m, hide: ["missense.vus"], positions: [175, 248] } as never);
-  assert.match(cap, /Fisher exact two-sided p for all mutations < 1e-10/);
+  assert.match(cap, /Fisher exact two-sided test for all mutations: p < 10⁻¹⁰/);
   assert.match(cap, /Hidden: Missense · VUS/);
   assert.match(cap, /Selected codons 175, 248/);
   assert.equal(ordinalName(1, "LumA"), "(B) LumA");

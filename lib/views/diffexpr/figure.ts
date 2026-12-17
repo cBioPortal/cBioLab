@@ -5,7 +5,7 @@
 import type { ViewResultOf, DrawnResultOf } from "../../types.ts";
 import {
   palette, frame, caption, label, textWidth, linear, axisLeft, axisBottom, leftAxisWidth, bottomAxisHeight,
-  legend, seriesStyle, pDigits, portalP, esc, PORTAL_ENRICHMENT, fmtInt, fmtNum, fmtP, fmtQ, FS, SW, SERIES, OTHER, type SvgOpts
+  legend, seriesStyle, formatNumber, esc, PORTAL_ENRICHMENT, fmtInt, fmtNum, FS, SW, SERIES, OTHER, type SvgOpts
 } from "../../svg-kit.ts";
 import { volcano, volcanoPlotH } from "../../figures/volcano.ts";
 
@@ -68,7 +68,7 @@ export function diffexprVolcanoSvg(v: DrawnResultOf<"diffexpr">, o: SvgOpts, pic
     cellColor: (cls) => cls ? C.significant : C.other,
     pts: d.points.map((g) => ({ key: g.gene, x: g.effect!, p: g.p, ring: pick.picked === g.gene,
       color: sel?.has(g.gene) ? C.selected : g.q < 0.05 ? C.significant : C.other,
-      tip: "Gene: " + g.gene + "\nLog2 Ratio: " + ratioText(g.effect!) + "\np-Value: " + portalP(g.p) + "\nq-Value: " + portalP(g.q) })),
+      tip: "Gene: " + g.gene + "\nLog2 Ratio: " + ratioText(g.effect!) + "\np-Value: " + formatNumber(g.p, "p", "tip") + "\nq-Value: " + formatNumber(g.q, "q", "tip") })),
   });
   return frame(W, 2 + vo.height + 8, vo.svg, p.bg, W > want, "Volcano — " + d.profileType + " — " + A + " vs " + B);
 }
@@ -101,7 +101,7 @@ function meansPanel(d: DeResult, p: Pal, W: number): { svg: string; height: numb
   const rows = [...d.points.slice(0, MEAN_ROWS), ...(picked && d.points.indexOf(picked) >= MEAN_ROWS ? [picked] : [])];
   const ROW = 18, top = 2 + lg.height + 10;
   const nameW = Math.min(160, Math.max(...rows.map((g) => textWidth(g.gene, FS.body, 600))));
-  const qOf = (g: typeof rows[number]) => "q " + pDigits(g.q);
+  const qOf = (g: typeof rows[number]) => formatNumber(g.q, "q", "text");
   const qW = Math.max(...rows.map((g) => textWidth(qOf(g), FS.small)));
   const L = 8 + nameW + 12, R = W - qW - 16;
   const vals = rows.flatMap((g) => g.mean);
@@ -144,7 +144,7 @@ function volcanoPanel(d: DeResult, p: Pal, vw: number, o: { keyed?: boolean; sel
     cellColor: (cls) => cls === 1 ? SERIES[0] : cls === 2 ? SERIES[1] : OTHER,
     pts: d.points.map((g) => ({ key: g.gene, x: g.effect!, p: g.p, ring: o.picked === g.gene,
       color: sel && !sel.has(g.gene) ? OTHER : g.q < 0.05 ? (g.effect! > 0 ? SERIES[0] : SERIES[1]) : OTHER,
-      tip: g.gene + ": " + fmtNum(g.effect!) + " · " + fmtP(g.p) + " · " + fmtQ(g.q) })),
+      tip: g.gene + ": " + fmtNum(g.effect!) + " · " + formatNumber(g.p, "p", "text") + " · " + formatNumber(g.q, "q", "text") })),
   });
   return { svg: lg.svg + vo.svg, height: y0 + vo.height };
 }
@@ -159,7 +159,7 @@ function gseaPanel(d: DeResult, p: Pal, x0: number, y0: number, w: number): { sv
     { size: FS.small, fill: p.muted, maxW: w }));
   const ROW = 18, top = y0 + FS.title + FS.small + 16;
   // columns: set name | NES bar | "NES · q"
-  const val = (x: GseaSet) => fmtNum(x.nes, 2) + " · " + fmtQ(x.q);
+  const val = (x: GseaSet) => fmtNum(x.nes, 2) + " · " + formatNumber(x.q, "q", "text");
   const valW = Math.max(...shown.map((x) => textWidth(val(x), FS.small)));
   const nameW = Math.min(w * 0.42, Math.max(...shown.map((x) => textWidth(setName(x.name), FS.body))));
   const barL = x0 + nameW + 10, barR = x0 + w - valW - 10;

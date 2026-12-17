@@ -210,6 +210,48 @@ async function runCase(ex: (typeof EXAMPLES)[number], recorded: Record<string, s
   finally { setChTransport(null); }
 }
 
+// ---- no p- or q-value ever reads as zero (cBioPortal/cbioportal#10818) ------------------------
+
+/** a result's p- and q-value fields, by name */
+const P_FIELD = /^([pq]|[a-z]+[PQ]|[pq](Any|Driver|Exclusive|Cooccur|Stratified|Pearson|Spearman))$/;
+
+/** the result with every p- and q-value replaced by `to` */
+function withEveryP(r: AnalysisResult, to: number): AnalysisResult {
+  const set = (x: unknown, field: string, inside: Record<string, unknown> | null): unknown => {
+    if (Array.isArray(x)) return x.map((y) => set(y, field, inside));
+    if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, set(y, k, x as Record<string, unknown>)]));
+    // a forest's `q` is Cochran's Q, beside its degrees of freedom
+    return typeof x === "number" && P_FIELD.test(field) && !(field === "q" && inside && "qDf" in inside) ? to : x;
+  };
+  return { ...r, views: set(r.views, "", null) as AnalysisResult["views"] };
+}
+
+/** every piece of text a reader sees in a figure or card: what is written, and what a tooltip says */
+const words = (markup: string): string[] =>
+  [...markup.matchAll(/>([^<]+)<|data-tip="([^"]*)"/g)].map((m) => (m[1] ?? m[2]).trim()).filter(Boolean);
+
+/** cases still printing p-values by rules of their own; a case leaves this list as its view moves to formatNumber, and none joins */
+const OWN_P_FORMAT = new Set(["two-studies-four-views"]);   // the compare table
+
+/** a p or q written as zero where it is named: "p = 0.00", "q-Value: 0.0e+0", "p=0" */
+const NAMED_ZERO = /\b[pq](-value)?\s*[=:]?\s*0(\.0+)?(e\+0)?(?![\d.])/i;
+
+/**
+ * A p of 0 (one too small for a double) must read as a p of 1e-300 does, which every log axis draws at
+ * the same place: a format without a bound writes the two differently ("0.00" and "1.00e-300"), in a
+ * table cell too, where nothing names it. And no text may name a p and give it as zero.
+ */
+function zeroPReadsAsABound(name: string, doc: AnalysisDoc, r: AnalysisResult): void {
+  const zero = render(doc, withEveryP(r, 0)), tiny = render(doc, withEveryP(r, 1e-300));
+  const wrong = ["svg", "html"].flatMap((ext) => {
+    const a = words(zero[ext]), b = words(tiny[ext]);
+    return a.flatMap((t, i) => t !== b[i] ? [ext + ": " + JSON.stringify(t) + " for 0, " + JSON.stringify(b[i]) + " for 1e-300"]
+      : NAMED_ZERO.test(t) ? [ext + ": " + JSON.stringify(t)] : []);
+  });
+  if (OWN_P_FORMAT.has(name)) assert.notDeepEqual(wrong, [], name + " no longer writes a p of 0 as zero: take it off OWN_P_FORMAT");
+  else assert.deepEqual(wrong.slice(0, 5), [], name + " writes a p-value of 0 as zero: use formatNumber(p, \"p\") (lib/chart/format.ts)");
+}
+
 /** One shard's tests, as [name, test] pairs: every `of`-th case from `shard` (1-based), in CASES order. */
 export function snapshotCases(shard: number, of: number): [string, () => Promise<void>][] {
   return Object.entries(CASES).filter((_, i) => i % of === shard - 1).map(([kind, title]) => ["snapshot: " + kind, async () => {
@@ -230,6 +272,7 @@ export function snapshotCases(shard: number, of: number): [string, () => Promise
         assert.equal(again[ext], out[ext], kind + "." + ext + " depends on the order database answers arrive: combine a view's answers " +
           "after they are all in, in a fixed order (askEachSite in lib/views/shared.ts), not as each one lands");
     }
+    if (!UPDATE) zeroPReadsAsABound(kind, ex.doc as unknown as AnalysisDoc, result);
     for (const [ext, text] of Object.entries(out)) {
       const file = join(DIR, kind + "." + ext);
       if (UPDATE) { writeFileSync(file, text); continue; }

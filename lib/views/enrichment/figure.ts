@@ -6,7 +6,7 @@ import { fromColumns } from "./rows.ts";
 import {
 
   palette, frame, caption, label, textWidth, wrapWidth, linear, axisLeft, axisBottom, leftAxisWidth,
-  bottomAxisHeight, bandLabels, legend, seriesStyle, textOn, fmtInt, fmtPct, pDigits, tickFormat,
+  bottomAxisHeight, bandLabels, legend, seriesStyle, textOn, fmtInt, fmtPct, formatNumber, tickFormat,
   esc, FS, SW, type SvgOpts
 } from "../../svg-kit.ts";
 
@@ -23,7 +23,7 @@ type Panel = { svg: string; height: number; unplaced?: string[] };
 
 const groupColor = (r: EnResult, g: string) => seriesStyle(Math.max(0, r.groups.indexOf(g)));
 const dotColor = (r: EnResult, row: EnRow, p: Pal) => row.q < 0.05 ? groupColor(r, row.enrichedIn).color : p.muted;
-const freqTip = (g: EnRow) => g.gene + ": " + g.cells.map((c) => c.cohort + " " + (c.pct == null ? "–" : fmtPct(c.pct)) + " (" + fmtInt(c.altered) + " / " + fmtInt(c.profiled) + ")").join(", ") + " · q " + pDigits(g.q);
+const freqTip = (g: EnRow) => g.gene + ": " + g.cells.map((c) => c.cohort + " " + (c.pct == null ? "–" : fmtPct(c.pct)) + " (" + fmtInt(c.altered) + " / " + fmtInt(c.profiled) + ")").join(", ") + " · " + formatNumber(g.q, "q", "text");
 
 /** Two groups: the volcano, log2 ratio against −log₁₀ p, the portal's first chart. */
 function enrichmentVolcano(r: EnResult, p: Pal, x0: number, y0: number, w: number, plotH: number): Panel | null {
@@ -161,8 +161,8 @@ export function enrichmentSvg(v: DrawnResultOf<"enrichment">, o: SvgOpts): strin
     col("Cytoband", "start", (g) => g.cytoband || ""),
     ...r.groups.map((name, i) => col(name, "end", (g) => cell(g.cells[i]), { headMax: 150 })),
     ...(two ? [col("Log2 Ratio", "end", ratio)] : []),
-    col("p-Value", "end", (g) => pDigits(g.p)),
-    col("q-Value", "end", (g) => pDigits(g.q), { weight: (g) => g.q < 0.05 ? 600 : 400 }),
+    col("p-Value", "end", (g) => formatNumber(g.p, "p")),
+    col("q-Value", "end", (g) => formatNumber(g.q, "q"), { weight: (g) => g.q < 0.05 ? 600 : 400 }),
   ];
   const CG = 14, BADGE_MAX = 170;
   const badgeW = Math.min(BADGE_MAX, Math.max(textWidth("Enriched in", FS.body, 600), ...shown.map((g) => textWidth(g.enrichedIn, FS.small, 600) + 12)));

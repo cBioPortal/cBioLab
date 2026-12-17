@@ -11,7 +11,7 @@ import { Waiting } from "../../_oncoprint/OncoprintCard.tsx";
 import { placement } from "./parts.tsx";
 import { useState } from "react";
 import { type Col, PortalTable } from "../portal-bodies.tsx";
-import { fmtInt, portalPMin } from "../../../lib/chart/format.ts";
+import { fmtInt, formatNumber } from "../../../lib/chart/format.ts";
 import type { SurvivalType } from "../../../lib/views/survival/types.ts";
 import type { DrawnResultOf } from "../../../lib/types.ts";
 
@@ -32,9 +32,9 @@ function SurvivalTypesBody({ v, spec, patch, busy }: { v: DrawnResultOf<"surviva
   const cols: Col<SurvivalType>[] = [
     { key: "title", label: "Survival Type", value: (t) => t.title, render: (t) => <span data-tip={t.endpoint + "_MONTHS / " + t.endpoint + "_STATUS"}>{t.title}</span> },
     { key: "n", label: "Number of Patients", num: true, value: (t) => t.patients, render: (t) => fmtInt(t.patients) },
-    { key: "p", label: "p-Value", num: true, value: (t) => t.p ?? null, render: (t) => t.p != null ? portalPMin(t.p) : <span className="muted" data-tip={t.why}>N/A</span>,
+    { key: "p", label: "p-Value", num: true, value: (t) => t.p ?? null, render: (t) => t.p != null ? formatNumber(t.p, "p") : <span className="muted" data-tip={t.why}>N/A</span>,
       title: "Derived from Log Rank test." },
-    { key: "q", label: "q-Value", num: true, value: (t) => t.q ?? null, render: (t) => t.q != null ? portalPMin(t.q) : <span className="muted">N/A</span>,
+    { key: "q", label: "q-Value", num: true, value: (t) => t.q ?? null, render: (t) => t.q != null ? formatNumber(t.q, "q") : <span className="muted">N/A</span>,
       title: "Derived from Benjamini-Hochberg FDR correction procedure." },
   ];
   const pick = (t: SurvivalType) => { if (!busy && t.endpoint !== drawn) patch({ endpoint: t.endpoint === "OS" ? undefined : t.endpoint }); };

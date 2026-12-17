@@ -45,7 +45,7 @@
   "lib/views/incidence/method.ts": 1,
   "lib/views/instability/figure.ts": 1,
   "lib/views/logistic/method.ts": 1,
-  "lib/views/mutcompare/figure.ts": 3,
+  "lib/views/mutcompare/figure.ts": 2,
   "lib/views/predictive/figure.ts": 1,
   "lib/views/predictive/run.ts": 2,
   "lib/views/riskmodel/figure.ts": 9,

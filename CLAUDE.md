@@ -166,7 +166,8 @@ they can't tell you:
 - Disable a rule only on the line where it is wrong, with the reason:
   `// eslint-disable-next-line <rule> -- <why>` (Python: `# noqa: <code>` plus a comment). Never
   change `eslint.config.mjs`, `knip.json` or the ruff rules as part of other work.
-- **Number formats live in `lib/chart/format.ts`** (`local/number-format`): cBioLab's own are `fmt*`,
+- **Number formats live in `lib/chart/format.ts`** (`local/number-format`). Say what the number is and let its
+  kind decide: `formatNumber(p, "p")`, which never prints a p- or q-value as zero. Kinds not moved there yet: cBioLab's own are `fmt*`,
   the ones that must read as cbioportal.org writes them are `portal*` (citing the legacy function).
   Don't call `toFixed`, `toPrecision`, `toExponential` or `toLocaleString` with options elsewhere;
   add the format there, with a test. Files written before the rule are listed with their allowance

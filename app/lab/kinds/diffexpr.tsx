@@ -16,7 +16,7 @@ import { useSidePlot } from "../side-plot.ts";
 import type { DrawnResultOf, ViewResultOf } from "../../../lib/types";
 import type { ProfileInfo } from "../../../lib/profile-catalog.ts";
 import { diffexprVolcanoSvg, diffexprGseaSvg } from "../../../lib/views/diffexpr/figure.ts";
-import { portalP } from "../../../lib/chart/format.ts";
+import { formatNumber } from "../../../lib/chart/format.ts";
 import { seriesStyle } from "../../../lib/chart/style";
 import { withEveryGene } from "../../../lib/views/diffexpr/rows.ts";
 
@@ -58,9 +58,9 @@ function DiffexprBody({ v, docJson, pickedGene, setPicked }: {
       value: (g) => g.sd[i], render: (g) => g.sd[i].toFixed(2) })),
     ...(two ? [{ key: "lr", label: "Log2 Ratio", num: true, value: (g: DeGene) => g.effect ?? null, render: (g: DeGene) => ratio(g.effect ?? 0),
       title: "Log2 of ratio of " + (meth ? "" : "(unlogged) ") + "mean in " + A + " to " + (meth ? "" : "(unlogged) ") + "mean in " + B }] : []),
-    { key: "p", label: "p-Value", num: true, value: (g) => g.p, render: (g) => portalP(g.p),
+    { key: "p", label: "p-Value", num: true, value: (g) => g.p, render: (g) => formatNumber(g.p, "p"),
       title: two ? "Derived from Welch's two-sided t-test" : "Derived from one-way ANOVA" },
-    { key: "q", label: "q-Value", num: true, value: (g) => g.q, render: (g) => <span style={{ fontWeight: g.q < 0.05 ? 700 : 400 }}>{portalP(g.q)}</span>, title: "Derived from Benjamini-Hochberg procedure" },
+    { key: "q", label: "q-Value", num: true, value: (g) => g.q, render: (g) => <span style={{ fontWeight: g.q < 0.05 ? 700 : 400 }}>{formatNumber(g.q, "q")}</span>, title: "Derived from Benjamini-Hochberg procedure" },
     { key: "in", label: "Higher " + word + " in", value: (g) => higherIn(g), render: (g) => <Badge text={higherIn(g)} color={g.q < 0.05 ? color(higherIn(g)) : null} />,
       title: two ? "Log ratio > 0: Enriched in " + A + "\nLog ratio <= 0: Enriched in " + B + "\nq-Value < 0.05: Significant association"
         : "The group with the highest " + word + " frequency" },
@@ -76,7 +76,7 @@ function DiffexprBody({ v, docJson, pickedGene, setPicked }: {
         </div>}
         <div className="pb-plot" data-test="diffexpr-box">
           {!boxGene && <div className={two ? "pb-placeholder" : "pb-hint"}>Click on gene in the table to render this plot.</div>}
-          {picked && <p className="meta">{picked.gene} · p-Value: {portalP(picked.p)} · q-Value: {portalP(picked.q)}</p>}
+          {picked && <p className="meta">{picked.gene} · p-Value: {formatNumber(picked.p, "p")} · q-Value: {formatNumber(picked.q, "q")}</p>}
           {!picked && boxGene && <p className="meta">{boxGene} · not among the {d.points.length.toLocaleString()} genes listed</p>}
           {!plot && boxGene && <div className="loading-block"><span className="spinner" /> drawing {boxGene} per group…</div>}
           {plot?.error && <p className="note">{plot.error}</p>}

@@ -2,7 +2,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { textWidth, ellipsize, wrapWidth, label } from "../lib/chart/text.ts";
-import { portalFreq, fmtNum, fmtPct, fmtP, pDigits, fmtInt, tickFormat, portalP, portalCorr, portalPMin, portalAlteredPct, portalMedianCi, portalSig2, portalPct, fmtCI95, fmtEstimateCI, fmtShare, fmtMonths, portalTipNumber, fmtFloat32, portalTrackPct, portalFixed, portalLocale, portalRange, portalRound1, portalClinicalValue, portalPercentage, portalVaf, portalEvolutionVaf } from "../lib/chart/format.ts";
+import { portalFreq, fmtNum, fmtPct, fmtP, pDigits, fmtInt, tickFormat, formatNumber, portalCorr, portalAlteredPct, portalMedianCi, portalSig2, portalPct, fmtCI95, fmtEstimateCI, fmtShare, fmtMonths, portalTipNumber, fmtFloat32, portalTrackPct, portalFixed, portalLocale, portalRange, portalRound1, portalClinicalValue, portalPercentage, portalVaf, portalEvolutionVaf } from "../lib/chart/format.ts";
 
 test("an estimate and its 95% interval read alike in every view", () => {
   assert.equal(fmtCI95(1.0123, 1.5), "95% CI 1.01–1.50");
@@ -72,17 +72,42 @@ test("the portal's own number spellings, where a table must read as cBioPortal's
   assert.deepEqual([0.00005830223880597015, 0.125, 0, 0.5, 1234, 0.995].map(portalSig2), ["0.000058", "0.13", "0", "0.5", "1200", "1"]);
   // FormatUtils.formatPercentValue on a share: one decimal, no % sign; "< 0.1" for a sliver, "-" for nothing
   assert.deepEqual([0.0234, 0.0004, 0, 1, null, NaN].map(portalPct), ["2.3", "< 0.1", "0.0", "100.0", "-", "-"]);
-  // toConditionalPrecision(x, 3, 0.01)
-  assert.deepEqual([0.0001234, 0.0123, 1.23e-12, 0].map(portalP), ["1.234e-4", "0.0123", "1.23e-12", "0.00"]);
   // the Genomic Alterations table's altered share: MUC16 21 / 171 in Basal
   assert.deepEqual([21 / 171, 0, 1, 0.123456].map(portalAlteredPct), ["12.28%", "0.00%", "100.00%", "12.35%"]);
   // SurvivalUtil.getMedian: the KM median and its 95% interval, 2 decimals, an unreached end "NA"
   assert.deepEqual([[62.79, 56.25, null], [65.85, 51.48, 80.2], [null, null, null], [12, null, null], [30.1, null, 44]].map(([m, l, h]) => portalMedianCi(m, l, h)),
     ["62.79 (56.25 - NA)", "65.85 (51.48 - 80.20)", "NA", "12.00", "30.10 (NA - 44.00)"]);
-  // toConditionalPrecisionWithMinimum(x, 3, 0.01, -10): the Comparison page's clinical and survival-type tables
-  assert.deepEqual([3.86e-8, 1.022e-6, 0.245, 1e-10, 9.9e-11, 0, 0.0123].map(portalPMin), ["3.86e-8", "1.022e-6", "0.245", "1.00e-10", "< 10^-10", "< 10^-10", "0.0123"]);
   // ScatterPlot.tsx correlationInfo: toFixed(2) — audit Q4 Spearman −0.05509 shown "-0.06", Pearson −0.03816 "-0.04"
   assert.deepEqual([-0.05509, -0.03816, 0.50806, 1, 0].map(portalCorr), ["-0.06", "-0.04", "0.51", "1.00", "0.00"]);
+});
+
+test("a p- or q-value, on every surface, never reads as zero (cBioPortal/cbioportal#10818)", () => {
+  // value: on screen, in a file, to a model
+  const cases: [number | null | undefined, string, string, string][] = [
+    [0, "< 10⁻¹⁰", "1e-300", "< 1e-300"], [-0, "< 10⁻¹⁰", "1e-300", "< 1e-300"],
+    [5e-324, "< 10⁻¹⁰", "5e-324", "< 1e-300"], [1.23e-12, "< 10⁻¹⁰", "1.23e-12", "1.23e-12"],
+    [9.99e-11, "< 10⁻¹⁰", "9.99e-11", "9.99e-11"], [1e-10, "1.00e-10", "1e-10", "1.00e-10"],
+    [3.86e-8, "3.86e-8", "3.86e-8", "3.86e-8"], [1e-6, "1.000e-6", "0.000001", "0.00000100"],
+    [0.0001234, "1.234e-4", "0.0001234", "0.000123"], [0.0099999, "1.000e-2", "0.0099999", "0.0100"],
+    [0.01, "0.0100", "0.01", "0.0100"], [0.012345678, "0.0123", "0.012345678", "0.0123"],
+    [0.9996, "1.00", "0.9996", "1.00"], [1, "1.00", "1", "1.00"],
+    [null, "–", "", "–"], [undefined, "–", "", "–"], [NaN, "–", "", "–"],
+    [Infinity, "–", "", "–"], [-Infinity, "–", "", "–"], [-0.001, "–", "", "–"], [1.5, "–", "", "–"],
+  ];
+  for (const kind of ["p", "q"] as const) for (const [x, screen, file, agent] of cases) {
+    const at = kind + " " + String(x);
+    assert.equal(formatNumber(x, kind), screen, at);
+    assert.equal(formatNumber(x, kind, "tip"), screen, at + ", a tooltip");
+    assert.equal(formatNumber(x, kind, "file"), file, at + ", a file");
+    assert.equal(formatNumber(x, kind, "agent"), agent, at + ", a model");
+  }
+  assert.deepEqual([0, 0.0123].map((x) => formatNumber(x, "p", "text")), ["p < 10⁻¹⁰", "p = 0.0123"]);
+  assert.deepEqual([0, 0.0123].map((x) => formatNumber(x, "q", "text")), ["q < 10⁻¹⁰", "q = 0.0123"]);
+  for (let e = -320; e <= 0; e++) for (const m of [1, 3.7, 9.9996]) {
+    const x = Math.min(1, m * 10 ** e);
+    assert.ok(/[1-9]/.test(formatNumber(x, "p")), x + " reads as zero");
+    if (x > 0) assert.equal(Number(formatNumber(x, "p", "file")), x, "a file keeps every digit");
+  }
 });
 
 test("linear ticks are round steps; log ticks are powers of ten", () => {

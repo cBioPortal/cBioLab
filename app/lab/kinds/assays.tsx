@@ -10,7 +10,7 @@ import type { DrawnResultOf, ViewResultOf } from "../../../lib/types";
 import type { KindCardCtx, KindUi } from "./kind-ui.ts";
 import { OptionSelect } from "../../_ui/choice.tsx";
 import { assayEntitySvg, assaysVolcanoSvg, entityLabel } from "../../../lib/views/assays/figure.ts";
-import { pDigits, portalP } from "../../../lib/chart/format.ts";
+import { formatNumber } from "../../../lib/chart/format.ts";
 import { seriesStyle } from "../../../lib/chart/style";
 import { useMemo, useState } from "react";
 
@@ -56,9 +56,9 @@ function NumericBody({ v, docJson, pickedEntity, setPicked }: {
       value: (e) => e.cells[i].sd ?? null, render: (e) => e.cells[i].sd == null ? "NA" : e.cells[i].sd!.toFixed(2) })),
     ...(two ? [{ key: "lr", label: "Log Ratio", num: true, value: (e: AsRow) => e.diff ?? null, render: (e: AsRow) => ratio(e.diff ?? 0),
       title: "Log2 of ratio of mean in " + A + " to mean in " + B }] : []),
-    { key: "p", label: "p-Value", num: true, value: (e) => e.p, render: (e) => portalP(e.p),
+    { key: "p", label: "p-Value", num: true, value: (e) => e.p, render: (e) => formatNumber(e.p, "p"),
       title: two ? "Derived from Welch's two-sided t-test" : "Derived from one-way ANOVA" },
-    { key: "q", label: "q-Value", num: true, value: (e) => e.q, render: (e) => <span style={{ fontWeight: e.q < 0.05 ? 700 : 400 }}>{portalP(e.q)}</span>, title: "Derived from Benjamini-Hochberg procedure" },
+    { key: "q", label: "q-Value", num: true, value: (e) => e.q, render: (e) => <span style={{ fontWeight: e.q < 0.05 ? 700 : 400 }}>{formatNumber(e.q, "q")}</span>, title: "Derived from Benjamini-Hochberg procedure" },
     { key: "in", label: "Higher in", value: (e) => e.higherIn, render: (e) => <Badge text={e.higherIn} color={e.q < 0.05 ? color(e.higherIn) : null} />,
       title: two ? "Log ratio > 0: Enriched in " + A + "\nLog ratio <= 0: Enriched in " + B + "\nq-Value < 0.05: Significant association" : "The group with the highest frequency" },
   ];
@@ -71,7 +71,7 @@ function NumericBody({ v, docJson, pickedEntity, setPicked }: {
         </div>}
         <div className="pb-plot" data-test="assays-box">
           {!boxEntity && <div className={two ? "pb-placeholder" : "pb-hint"}>Click on an entity in the table to render this plot.</div>}
-          {picked && <p className="meta">{entityLabel(picked)} · p-Value: {portalP(picked.p)} · q-Value: {portalP(picked.q)}</p>}
+          {picked && <p className="meta">{entityLabel(picked)} · p-Value: {formatNumber(picked.p, "p")} · q-Value: {formatNumber(picked.q, "q")}</p>}
           {!picked && boxEntity && <p className="meta">{boxEntity} · not among the {r.rows.length.toLocaleString()} entities listed</p>}
           {!plot && boxEntity && <div className="loading-block"><span className="spinner" /> drawing {boxEntity} per group…</div>}
           {plot?.error && <p className="note">{plot.error}</p>}
@@ -97,8 +97,8 @@ function CategoricalBody({ v }: { v: DrawnResultOf<"assays"> }) {
   const cols: Col<AsRow>[] = [
     { key: "name", label: "Entity", value: (e) => e.name, render: (e) => <strong data-tip={e.entity}>{e.name}</strong> },
     ...r.groups.map((name, i): Col<AsRow> => ({ key: "n" + i, label: name + " n", num: true, value: (e) => e.cells[i].n })),
-    { key: "p", label: "p-Value", num: true, value: (e) => e.p, render: (e) => pDigits(e.p) },
-    { key: "q", label: "q-Value", num: true, value: (e) => e.q, render: (e) => <strong>{pDigits(e.q)}</strong> },
+    { key: "p", label: "p-Value", num: true, value: (e) => e.p, render: (e) => formatNumber(e.p, "p") },
+    { key: "q", label: "q-Value", num: true, value: (e) => e.q, render: (e) => <strong>{formatNumber(e.q, "q")}</strong> },
     { key: "in", label: "Higher in", value: (e) => e.higherIn, render: (e) => <Badge text={e.higherIn + (e.value ? " · " + e.value : "")} color={e.q < 0.05 ? color(e.higherIn) : null} /> },
   ];
   return (
