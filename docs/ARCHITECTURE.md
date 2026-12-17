@@ -435,11 +435,12 @@ no longer match the kind folders and the maps keyed by `ViewKind`.
   OQL naming data the study lacks is refused in the portal's words (`resolveQuery`). The pages it
   opens are cBioLab's; their "Open in cBioPortal" button opens the same query and tab on today's
   cBioPortal for comparison (`lib/legacy-link.ts`). It wears the portal's frame (`lib/portal-frame.ts`,
-  `app/_home/portal-frame.tsx`, `SiteHeader`'s `portal`): cBioPortal's logo and header links, a
-  `HOMEPAGE_BLURB`, a right column of its Example Queries (on the portal at `PORTAL_URL`) and, on
-  cbioportal.org, its AACR GENIE notice; cBioLab's own Saved work, Clear cache and light/dark switch
-  are not shown there (a local instance keeps its "import data", and `?saved=` still opens the
-  saved-work manager), and the page is held light. One study chooser serves it, Explore's picker and
+  `app/_home/portal-frame.tsx`): a `HOMEPAGE_BLURB` and, on cbioportal.org, its AACR GENIE notice, in
+  one column (no Example Queries). Every page wears cBioPortal's header (`app/_ui/site-header.tsx`):
+  its logo and links on the portal at `PORTAL_URL`, the light/dark switch, Copy link, a local
+  instance's "import data" and the sign-in. cBioLab's own pages and tools (Saved work, Clear cache)
+  join it on a line of their own only with labs on (`lib/labs.ts`: `?labs=on`, kept in the browser's
+  localStorage, `?labs=off` to undo); `?saved=` opens the saved-work manager either way. One study chooser serves it, Explore's picker and
   the Results page's "Modify query" (`app/_studies/study-chooser.tsx`: cancer types, search, the
   data Filters, the deployment's quick select buttons (`lib/quick-select.ts`, cbioportal.org's by default), select all, rows with their quick-jump icons in `study-actions.tsx`),
   and one gene editor serves every gene entry (`app/_genes/GeneQueryDialog.tsx`: `GeneQueryEditor`,

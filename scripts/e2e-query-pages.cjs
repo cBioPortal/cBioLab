@@ -113,38 +113,63 @@ async function main() {
       JSON.stringify({ labels, pan: pan.length, picked: picked && picked.length, hidden }));
   } catch (e) { ok(quickName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
-  // the portal's frame (lib/portal-frame.ts): its header and links, none of cBioLab's own tools, the
-  // page held light under a dark system scheme, Example Queries on the portal, and the GENIE notice
-  const frameName = "the portal's frame: its header and links, no Saved work, Clear cache or dark mode (but a local instance's import, and ?saved= opening the manager), Example Queries, the GENIE notice";
+  // the portal's frame (lib/portal-frame.ts, app/_ui/site-header.tsx; #518 design review): cBioPortal's
+  // header and links on every page, with the light/dark switch (a dark system shows the page dark),
+  // none of cBioLab's own pages or tools until ?labs=on (remembered in this browser, ?labs=off undoes
+  // it), no Example Queries column, and the GENIE notice
+  const frameName = "the portal's frame: its header and links on every page, dark mode, cBioLab's own links only with ?labs=on (remembered, ?labs=off), ?saved= opening the manager, no Example Queries, the GENIE notice";
   try {
     const dark = await browser.newContext({ viewport: { width: 1400, height: 1000 }, colorScheme: "dark" });
     const fp = await dark.newPage();
-    await fp.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
-    await fp.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
-    const got = await fp.evaluate(() => ({
+    const read = () => fp.evaluate(() => ({
       nav: [...document.querySelectorAll("header nav[aria-label=cBioPortal] a")].map((a) => [a.textContent, a.getAttribute("href")]),
       logo: document.querySelector("header img")?.getAttribute("alt"),
-      own: document.querySelectorAll(".savedbtn, header .toplink[href='/rationale']").length + [...document.querySelectorAll("header button")].filter((b) => /Clear cache|dark|light/i.test(b.textContent + (b.getAttribute("aria-label") || ""))).length,
+      labs: [...document.querySelectorAll("header nav[aria-label=cBioLab] a.toplink")].map((a) => a.textContent),
+      own: document.querySelectorAll("header .savedbtn").length + [...document.querySelectorAll("header button")].filter((b) => /Clear cache/i.test(b.textContent)).length,
+      toggle: document.querySelectorAll("header button[aria-label^='switch to']").length,
       theme: document.documentElement.getAttribute("data-theme"),
-      examples: [...document.querySelectorAll(".example-queries li a")].map((a) => a.getAttribute("href")),
+      bg: getComputedStyle(document.body).backgroundColor,
+      examples: document.querySelectorAll(".example-queries").length,
       genie: document.querySelector(".genie-notice")?.textContent || "",
+      stored: localStorage.getItem("cbiolab-labs"),
+      address: location.search,
     }));
+    await fp.goto(BASE + "/?studies=" + STUDY, { waitUntil: "domcontentloaded" });
+    await fp.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+    const got = await read();
     const logo = await (await fetch(BASE + "/cbioportal_logo.png")).arrayBuffer();
-    // what the portal's header keeps of cBioLab's: a local instance's "import data" (/api/import answers
-    // only there, CBIOLAB_LOCAL=1), and ?saved=<tab> opening the saved-work manager, the parameter then dropped
-    const local = (await fetch(BASE + "/api/import")).status === 200;
-    const imports = await fp.locator("header a[href='/import']").count();
+    // a page of cBioLab's own wears the same header
+    await fp.goto(BASE + "/rationale", { waitUntil: "domcontentloaded" });
+    await fp.locator("header nav[aria-label=cBioPortal] a").first().waitFor({ timeout: 60000 });
+    const other = await read();
+    // labs on: cBioLab's links and tools join the header, the choice kept and the parameter dropped
+    await fp.goto(BASE + "/rationale?labs=on", { waitUntil: "domcontentloaded" });
+    await fp.locator("header nav[aria-label=cBioLab]").waitFor({ timeout: 60000 });
+    const on = await read();
+    await fp.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    await fp.locator("header nav[aria-label=cBioLab]").waitFor({ timeout: 60000 });
+    const kept = await read();
+    await fp.goto(BASE + "/?labs=off", { waitUntil: "domcontentloaded" });
+    await fp.waitForFunction(() => localStorage.getItem("cbiolab-labs") === "off", null, { timeout: 60000 });
+    const off = await read();
+    // ?saved=<tab> opens the saved-work manager, the parameter then dropped
     await fp.goto(BASE + "/?saved=cohorts", { waitUntil: "domcontentloaded" });
     const savedOpen = await fp.locator("[role=tablist][aria-label='saved work']").waitFor({ timeout: 30000 }).then(() => true, () => false);
     const savedDropped = !new URL(fp.url()).searchParams.has("saved");
     await dark.close();
     const labels = got.nav.map((n) => n[0]);
-    ok(frameName, got.logo === "cBioPortal for Cancer Genomics" && logo.byteLength > 1000 && got.own === 0 && got.theme === "light" &&
-      imports === (local ? 1 : 0) && savedOpen && savedDropped &&
-      JSON.stringify(labels) === JSON.stringify(["Data Sets", "Web API", "Tutorials/Webinars", "FAQ", "News", "Visualize Your Data", "About", "Roadmap", "cBioPortal Installations", "Chat", "Donate"]) &&
-      got.nav[0][1] === PORTAL + "/datasets" && got.examples.length === 10 && got.examples.every((h) => h.startsWith(PORTAL + "/")) &&
+    const want = ["Data Sets", "Web API", "Tutorials/Webinars", "FAQ", "News", "Visualize Your Data", "About", "Roadmap", "cBioPortal Installations", "Chat", "Donate"];
+    const labLinks = ["studies", "examples", "paper reproductions", "hypothesis campaigns", "how we verify", "rationale"];
+    ok(frameName, got.logo === "cBioPortal for Cancer Genomics" && logo.byteLength > 1000 &&
+      JSON.stringify(labels) === JSON.stringify(want) && got.nav[0][1] === PORTAL + "/datasets" &&
+      got.toggle === 1 && got.theme === null && got.bg !== "rgb(255, 255, 255)" &&
+      got.labs.length === 0 && got.own === 0 && got.examples === 0 &&
+      JSON.stringify(other.nav.map((n) => n[0])) === JSON.stringify(want) && other.labs.length === 0 && other.own === 0 &&
+      JSON.stringify(on.labs) === JSON.stringify(labLinks) && on.own === 2 && on.stored === "on" && !/labs=/.test(on.address) &&
+      kept.labs.length === labLinks.length && off.labs.length === 0 && off.own === 0 && !/labs=/.test(off.address) &&
+      savedOpen && savedDropped &&
       /^Looking for AACR Project GENIE, the largest public clinicogenomic cancer dataset\? It's available here\./.test(got.genie),
-      JSON.stringify({ ...got, examples: got.examples.length, logo: logo.byteLength, local, imports, savedOpen, savedDropped }));
+      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, stored: on.stored, address: on.address }, kept: kept.labs.length, off: { labs: off.labs, address: off.address }, logo: logo.byteLength, savedOpen, savedDropped }));
   } catch (e) { ok(frameName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   ok("no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
