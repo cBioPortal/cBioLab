@@ -155,7 +155,7 @@ describe("diffexpr", () => {
     assert.deepEqual(after, { UP1: "#FE9929", DN1: "#58ACFA" }, "the selected gene orange, the rest as they were");
     assert.ok(!plain.includes(">UP1<"), "no names on the points");
     assert.ok(plain.includes("Log2 Ratio") && plain.includes("−log₁₀ p-Value") && plain.includes("← B") && plain.includes("&lt;A&gt; →"));
-    assert.ok(plain.includes("Gene: UP1\nLog2 Ratio: 2.00\np-Value: 1.00e-20\nq-Value: 1.00e-18"), "the portal's point tip");
+    assert.ok(plain.includes("Gene: UP1\nLog2 Ratio: 2.00\np-Value: &lt; 10⁻¹⁰\nq-Value: &lt; 10⁻¹⁰"), "the portal's point tip, its p and q bounded");
     assert.equal((sel.match(/fill="none" stroke="[^"]+" stroke-width="[\d.]+"\/>/g) || []).length - (plain.match(/fill="none" stroke="[^"]+" stroke-width="[\d.]+"\/>/g) || []).length, 1, "one ring for the picked gene");
     assert.ok(plain.includes("&lt;A&gt;"), "cohort names are escaped");
   });

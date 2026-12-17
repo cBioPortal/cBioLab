@@ -15,7 +15,7 @@ import {
   esc, palette, frame, caption, linear, axisLeft, axisBottom, leftAxisWidth, bottomAxisHeight, bandLabels, legend, label,
   textWidth, fmtInt, fmtNum, FS, SW, SERIES, OTHER, type Scale, type SvgOpts, type LegendItem
 } from "../../svg-kit.ts";
-import { portalCorr, portalEquation, portalP } from "../../chart/format.ts";
+import { portalCorr, portalEquation, formatNumber } from "../../chart/format.ts";
 
 type Pal = ReturnType<typeof palette>;
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -155,7 +155,7 @@ function scatter(v: DrawnResultOf<"plot"> | DrawnResultOf<"coexpression">, d: Pl
   const base = LAYER_BASE;
   const st = d.stats;
   // as the portal's Plots tab writes them (PLT-SC-2): Spearman first, each to two decimals, its p by toConditionalPrecision
-  const corr = (name: string, r: number | null, pv: number | null) => r == null ? "" : name + ": " + portalCorr(r) + (pv != null ? " (p = " + portalP(pv) + ")" : "");
+  const corr = (name: string, r: number | null, pv: number | null) => r == null ? "" : name + ": " + portalCorr(r) + (pv != null ? " (" + formatNumber(pv, "p", "text") + ")" : "");
   const statLine = st ? [corr("Spearman", st.spearman, st.pSpearman), corr("Pearson", st.pearson, st.pPearson)].filter(Boolean).join("   ·   ") : "";
   const T = statLine ? 28 : 12, R = 16, PLOT = plotHeight(W);
   const xTitle = axisTitle(d.x), yTitle = axisTitle(d.y);

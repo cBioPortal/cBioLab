@@ -4,7 +4,7 @@
 import type { ViewResultOf, DrawnResultOf } from "../../types.ts";
 import {
   palette, frame, caption, label, textWidth, wrapWidth, linear, axisBottom, bottomAxisHeight, legend,
-  seriesStyle, fmtInt, fmtNum, pDigits, portalP, esc, PORTAL_ENRICHMENT, FS, SW, type SvgOpts, type LegendItem
+  seriesStyle, fmtInt, fmtNum, formatNumber, esc, PORTAL_ENRICHMENT, FS, SW, type SvgOpts, type LegendItem
 } from "../../svg-kit.ts";
 import { AMP, DEL } from "../../figures/common.ts";
 import { volcano, volcanoPlotH } from "../../figures/volcano.ts";
@@ -53,7 +53,7 @@ export function assaysSvg(v: DrawnResultOf<"assays">, o: SvgOpts): string {
   const shown = r.rows.slice(0, cat ? ROWS_CAT : ROWS_NUM);
   // the table needs: a name column, and per cohort a bar and its value
   const nameW = Math.min(220, Math.max(textWidth("entity", FS.small), ...shown.map((g) => textWidth(g.name, FS.body, 600))));
-  const qW = Math.max(textWidth("q", FS.small), ...shown.map((g) => textWidth(pDigits(g.q), FS.small)));
+  const qW = Math.max(textWidth("q", FS.small), ...shown.map((g) => textWidth(formatNumber(g.q, "q"), FS.small)));
   const MIN_COL = cat ? 70 : 90;
   const tableMin = nameW + 12 + k * MIN_COL + 10 + qW;
   const sideBySide = two && want - GAP - tableMin >= MIN_W;
@@ -71,7 +71,7 @@ export function assaysSvg(v: DrawnResultOf<"assays">, o: SvgOpts): string {
       xTitle: "difference in mean (" + r.groups[0] + " − " + r.groups[1] + ")", sides: ["higher in " + r.groups[0], "higher in " + r.groups[1]],
       pts: r.rows.map((row) => ({ key: row.entity, label: row.name, x: row.diff ?? 0, p: row.p,
         color: row.q < 0.05 ? seriesStyle(Math.max(0, r.groups.indexOf(row.higherIn))).color : p.muted,
-        tip: row.name + ": " + fmtNum(row.diff ?? 0) + " · q " + pDigits(row.q) })) });
+        tip: row.name + ": " + fmtNum(row.diff ?? 0) + " · " + formatNumber(row.q, "q", "text") })) });
     out.push(vo.svg);
     bottom = y0 + vo.height;
     if (sideBySide) { TX = vw + GAP; TW = W - TX - 8; }
@@ -111,7 +111,7 @@ export function assaysVolcanoSvg(r: AsResult, o: SvgOpts, pick: { selected?: Set
     xTitle: "Log Ratio", pName: "p-Value", sides: [r.groups[0], r.groups[1]], cellColor: () => C.other,
     pts: r.rows.map((e) => ({ key: e.entity, x: e.diff ?? 0, p: e.p, ring: pick.picked === e.entity,
       color: sel?.has(e.entity) ? C.selected : e.q < 0.05 ? C.significant : C.other,
-      tip: entityLabel(e) + "\nLog Ratio: " + ratio(e.diff ?? 0) + "\np-Value: " + portalP(e.p) + "\nq-Value: " + portalP(e.q) })),
+      tip: entityLabel(e) + "\nLog Ratio: " + ratio(e.diff ?? 0) + "\np-Value: " + formatNumber(e.p, "p", "tip") + "\nq-Value: " + formatNumber(e.q, "q", "tip") })),
   });
   return frame(W, 2 + vo.height + 8, vo.svg, p.bg, W > want, "Volcano — " + r.profileName + " — " + r.groups[0] + " vs " + r.groups[1]);
 }
@@ -167,7 +167,7 @@ function entityTable(r: AsResult, p: Pal, shown: AsRow[], x0: number, y0: number
         out.push(label(bx + bw + 4, mid + FS.small * 0.35, m == null ? "–" : fmtNum(m), { size: FS.small, fill: p.muted }));
       }
     });
-    out.push(label(qx, mid + FS.small * 0.35, pDigits(g.q), { size: FS.small, fill: g.q < 0.05 ? p.ink : p.muted, anchor: "end" }));
+    out.push(label(qx, mid + FS.small * 0.35, formatNumber(g.q, "q"), { size: FS.small, fill: g.q < 0.05 ? p.ink : p.muted, anchor: "end" }));
   });
   return { svg: out.join(""), height: y + 3 + shown.length * ROW - y0 };
 }

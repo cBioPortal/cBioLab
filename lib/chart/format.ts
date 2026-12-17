@@ -1,6 +1,48 @@
 // THE number formats for figures and the tables beside them. One rule per kind of number, so a
 // p-value, a percentage or a count reads the same in every view, and in the HTML beside it.
 
+/** what a number is; its rule follows from that (KINDS) */
+export type NumberKind = "p" | "q";
+/**
+ * Where it is printed: a table cell or figure label, a tooltip, a sentence (which names it: "p = 0.012"),
+ * a downloaded file (full precision), or text a model reads.
+ */
+export type NumberSurface = "cell" | "tip" | "text" | "file" | "agent";
+
+/** below this a p- or q-value is written as a bound on screen, cBioPortal's 10^-10 */
+const P_FLOOR = 1e-10;
+/** what a p- or q-value too small for a double (stored as 0) is written as in a file: a number, so the column stays one */
+const P_FILE_FLOOR = 1e-300;
+
+/**
+ * A p- or q-value. On screen, cBioPortal's toConditionalPrecisionWithMinimum(x, 3, 0.01, -10)
+ * (FormatUtils.tsx): three decimals in exponent form from 1e-6 up to 0.01 ("1.235e-4"), else three
+ * significant digits ("0.0123", "3.86e-8"), and "< 10⁻¹⁰" for anything smaller. The portal leaves the
+ * bound out of some tables, where an underflowed 0 reads "0.00" (cBioPortal/cbioportal#10818); here a
+ * p-value never reads as zero. Outside 0–1 it is no p-value: "–".
+ */
+function pValue(p: number, surface: NumberSurface): string {
+  if (!(p >= 0 && p <= 1 + 1e-9)) return surface === "file" ? "" : "–";
+  if (surface === "file") return String(p === 0 ? P_FILE_FLOOR : p);
+  if (surface === "agent") return p < P_FILE_FLOOR ? "< 1e-300" : p.toPrecision(3);
+  if (p < P_FLOOR) return "< 10⁻¹⁰";
+  return p >= 1e-6 && p < 0.01 ? p.toExponential(3) : p.toPrecision(3);
+}
+
+const named = (name: string, digits: string) => name + (digits.startsWith("<") ? " " : " = ") + digits;
+
+/** each kind's rule, given a number that is there */
+const KINDS: Record<NumberKind, (x: number, surface: NumberSurface) => string> = {
+  p: (x, s) => s === "text" ? named("p", pValue(x, s)) : pValue(x, s),
+  q: (x, s) => s === "text" ? named("q", pValue(x, s)) : pValue(x, s),
+};
+
+/** A number as its kind is printed on a surface; a missing one is "–", or empty in a file. */
+export function formatNumber(x: number | null | undefined, kind: NumberKind, surface: NumberSurface = "cell"): string {
+  if (x == null || Number.isNaN(x)) return surface === "file" ? "" : "–";
+  return KINDS[kind](x, surface);
+}
+
 /** a count: 12,345 */
 export const fmtInt = (n: number): string => Math.round(n).toLocaleString("en-US");
 
@@ -69,22 +111,6 @@ export function portalTrackPct(pct: number | null | undefined): string {
 
 /** a share given as 0–1, as a percentage */
 export const fmtShare = (f: number, decimals = 1): string => fmtPct(f * 100, decimals);
-
-/**
- * A p- or q-value as cBioPortal's enrichment tables write it (toConditionalPrecision(x, 3, 0.01)):
- * from 1e-6 up to 0.01 in exponent form with three decimals ("1.235e-4"), otherwise to three
- * significant digits ("0.0123", "1.23e-12", "0.00" for an underflowed zero).
- */
-export function portalP(p: number): string {
-  if (!Number.isFinite(p)) return "–";
-  return 0.000001 <= p && p < 0.01 ? p.toExponential(3) : p.toPrecision(3);
-}
-
-/**
- * A p- or q-value as cBioPortal's Comparison tables write it, toConditionalPrecisionWithMinimum(x, 3,
- * 0.01, -10) (FormatUtils.tsx:102): "< 10^-10" for 0 or anything below 1e-10, else as portalP.
- */
-export const portalPMin = (p: number): string => p === 0 || (p > 0 && Math.log10(p) < -10) ? "< 10^-10" : portalP(p);
 
 /** An altered share (0–1) as cBioPortal's Genomic Alterations table writes it: a percentage to 2 decimals (EnrichmentsUtil, toFixed(2)), "12.28%". */
 export const portalAlteredPct = (f: number): string => (f * 100).toFixed(2) + "%";
