@@ -26,6 +26,7 @@
 // Pure apart from the AsyncLocalStorage: no I/O, safe to import from lib/ch.ts.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { clinicalRecordedSql } from "./event-names.ts";
+import { identifierRowsOut } from "./aggregate-only.ts";
 
 import {
   CUSTOM_PREFIX, CUSTOM_REF_RE, LIMITS, customAttr, isCustomAttr,
@@ -135,17 +136,23 @@ export function withSampleLevel<T>(attrs: string[], fn: () => Promise<T>): Promi
   return names.length ? sampleLevel.run(names, fn) : fn();
 }
 
+/** the warehouse's clinical rows a reader may have: an aggregate-only study's identifier attributes are left out */
+const allowedSql = (db: string, alias = ""): string => {
+  const out = identifierRowsOut(db, alias + "attribute_name", (list) => alias + "cancer_study_identifier IN (" + list + ")");
+  return out ? " AND " + out : "";
+};
+
 /** the warehouse's clinical rows, those of `lifted` stored per patient given once per sample of the patient */
 function liftedClinicalSql(db: string, lifted: string[]): string {
   const names = lifted.map((a) => "'" + a + "'").join(", ");
   return "SELECT internal_id, sample_unique_id, patient_unique_id, attribute_name, attribute_value, cancer_study_identifier, type\n" +
     "   FROM " + db + ".clinical_data_derived WHERE " + clinicalRecordedSql("attribute_value") +
-    " AND NOT (type = 'patient' AND attribute_name IN (" + names + "))\n" +
+    " AND NOT (type = 'patient' AND attribute_name IN (" + names + "))" + allowedSql(db) + "\n" +
     " UNION ALL\n" +
     " SELECT c.internal_id, sd.sample_unique_id, c.patient_unique_id, c.attribute_name, c.attribute_value, c.cancer_study_identifier, 'sample' AS type\n" +
     "   FROM " + db + ".clinical_data_derived c\n" +
     "   JOIN " + db + ".sample_derived sd ON sd.patient_unique_id = c.patient_unique_id AND sd.cancer_study_identifier = c.cancer_study_identifier\n" +
-    "   WHERE c.type = 'patient' AND c.attribute_name IN (" + names + ") AND " + clinicalRecordedSql("c.attribute_value");
+    "   WHERE c.type = 'patient' AND c.attribute_name IN (" + names + ") AND " + clinicalRecordedSql("c.attribute_value") + allowedSql(db, "c.");
 }
 
 /** Run `fn` with these datasets merged into the clinical tables of the allowed databases. */
@@ -192,7 +199,7 @@ export function clinicalTable(db: string, attrs: readonly string[] | "all"): str
   const lifted = (sampleLevel.getStore() || []).filter((a) => attrs === "all" || attrs.includes(a));
   const own = lifted.length ? liftedClinicalSql(db, lifted)
     : "SELECT internal_id, sample_unique_id, patient_unique_id, attribute_name, attribute_value, cancer_study_identifier, type\n" +
-    "   FROM " + db + ".clinical_data_derived WHERE " + clinicalRecordedSql("attribute_value");
+    "   FROM " + db + ".clinical_data_derived WHERE " + clinicalRecordedSql("attribute_value") + allowedSql(db);
   if (!s || !s.allowedDbs.has(db)) return "(" + own + ")";
   let table = CUSTOM_CLINICAL_TABLE;
   if (attrs !== "all") {
@@ -216,9 +223,11 @@ function fnv1a(s: string): string {
 /** The attribute metadata table, with the request's custom columns merged in. */
 export function clinicalMetaTable(db: string): string {
   const s = activeCustomData();
-  if (!s || !s.allowedDbs.has(db)) return db + ".clinical_attribute_meta";
+  const out = identifierRowsOut(db, "attr_id", (list) =>
+    "cancer_study_id IN (SELECT cancer_study_id FROM " + db + ".cancer_study WHERE cancer_study_identifier IN (" + list + "))");
+  if (!s || !s.allowedDbs.has(db)) return out ? "(SELECT * FROM " + db + ".clinical_attribute_meta WHERE " + out + ")" : db + ".clinical_attribute_meta";
   return "(SELECT attr_id, display_name, description, datatype, patient_attribute, priority, cancer_study_id\n" +
-    "   FROM " + db + ".clinical_attribute_meta\n" +
+    "   FROM " + db + ".clinical_attribute_meta" + (out ? " WHERE " + out : "") + "\n" +
     " UNION ALL\n" +
     " SELECT m.attr_id, m.display_name, m.description, m.datatype, m.patient_attribute, m.priority, cs.cancer_study_id\n" +
     "   FROM " + CUSTOM_META_TABLE + " m JOIN " + db + ".cancer_study cs ON cs.cancer_study_identifier = m.cancer_study_identifier)";

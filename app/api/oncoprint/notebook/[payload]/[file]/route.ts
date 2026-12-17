@@ -16,6 +16,7 @@ import { localInput, parseTsv } from "../../../../../../lib/oncoprint-local.ts";
 import { packContract } from "../../../../../../lib/oncoprint-binary.ts";
 import { decodeSpec, isLocalSpec } from "../../../../../../lib/lab-links.ts";
 import { oncoprintNotebook, notebookStats } from "../../../../../../lib/notebook.ts";
+import { withReaderAccess } from "../../../../../../lib/study-access-store.ts";
 import type { Contract } from "../../../../../../lib/types.ts";
 
 export const maxDuration = 120;
@@ -50,7 +51,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ payload: string
           sort: spec.sort as string[] | undefined, study: spec.study ? String(spec.study) : "pasted data",
           unit: spec.unit === "sample" ? "sample" : undefined, display: spec.display as never
         }))
-      : await buildContract(spec as never);
+      : await withReaderAccess(req, spec, () => buildContract(spec as never));
     const bytes = packContract(contract);
     const nb = oncoprintNotebook({
       spec,

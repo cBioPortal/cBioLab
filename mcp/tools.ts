@@ -14,6 +14,8 @@ import {
 } from "../lib/campaign.ts";
 import { HYPOTHESIS_GRAMMAR } from "../lib/hypothesis.ts";
 import { runAnalysis } from "../lib/analysis.ts";
+import { instanceForStudy } from "../lib/federation.ts";
+import { isAggregateOnly, isSmall, minCount, poolSmall, tooFew, withheldLines, WithheldError } from "../lib/aggregate-only.ts";
 import type { AnalysisDoc, AnalysisResult, Contract } from "../lib/types.ts";
 import { encodeUrlJson } from "../lib/url-json.ts";
 import type { OncoprintSpec } from "../lib/views/oncoprint/types.ts";
@@ -144,13 +146,15 @@ export function registerTools(server: any, engine: ToolEngine = DIRECT): void {
         throw new Error(`unknown study '${STUDY}': describe_study describes the study this server is configured for (STUDY_ID), and the warehouse does not hold it`);
       const [tRes, vRes] = [await chQuery(sqls.types), await chQuery(sqls.values)];
       const values: Record<string, Record<string, string[]>> = {};
-      vRes.data.forEach((r) => { (values[r.t] = values[r.t] || {}); (values[r.t][r.k] = values[r.t][r.k] || []).push(r.v); });
+      const least = isAggregateOnly(STUDY, DB) ? minCount() : 0;
+      const enough = (n: unknown) => !least || Number(n) >= least;
+      vRes.data.filter((r) => enough(r.n)).forEach((r) => { (values[r.t] = values[r.t] || {}); (values[r.t][r.k] = values[r.t][r.k] || []).push(r.v); });
       const lc = lineCatalogSqls(DB, STUDY);
-      const combos = (await chQuery(lc.combos)).data.map((r) => r.combo);
+      const combos = (await chQuery(lc.combos)).data.filter((r) => enough(r.pts)).map((r) => r.combo);
       const lines: string[] = [];
       lines.push(`Study: ${STUDY} (unit of counting: patient). Portal: ${PORTAL}/study/summary?id=${STUDY}`);
       lines.push("\nEvent types (patients | events):");
-      for (const t of tRes.data) {
+      for (const t of tRes.data.filter((x) => enough(x.n_pat))) {
         lines.push(`- ${t.t}: ${Number(t.n_pat).toLocaleString()} pts | ${Number(t.n_ev).toLocaleString()} events`);
         const keys = values[t.t] || {};
         for (const k of Object.keys(keys).slice(0, 8))
@@ -163,24 +167,29 @@ export function registerTools(server: any, engine: ToolEngine = DIRECT): void {
 
   server.tool(
     "query_cohort",
-    "Define a patient cohort by temporal relationships between clinical timeline events and count it. Semantics: a patient is in the cohort if there EXISTS a pair of event occurrences satisfying the relation. Returns counts, a plain-language readback (echo it to the user to confirm intent), a days-from-A-to-B histogram for BEFORE queries, sample patient portal links, and caveats you MUST surface to the user.",
+    "Define a patient cohort by temporal relationships between clinical timeline events and count it. Semantics: a patient is in the cohort if there EXISTS a pair of event occurrences satisfying the relation. Returns counts, a plain-language readback (echo it to the user to confirm intent), a days-from-A-to-B histogram for BEFORE queries, sample patient portal links (none for a study this deployment holds as aggregate-only), and caveats you MUST surface to the user.",
     zCohortDsl,
     async (args: any) => {
       const q = { db: DB, study: STUDY, a: args.a, b: args.b, rel: args.rel, priorGuard: !!args.priorGuard, lineGap: args.lineGap, patientsLimit: 10 };
       const { countSql, patientsSql, histSql, histBucket } = compileCohort(q);
       const c = await chQuery(countSql);
       const matched = Number(c.data[0].matched), denom = Number(c.data[0].denom);
-      const pts = (await chQuery(patientsSql)).data.map((r) => r.pid);
+      // patient ids are read only from a study this deployment holds at patient level (docs/DATA-BOUNDARY.md)
+      const listed = (await instanceForStudy(STUDY)).mode === "patient-level";
+      if (!listed && (matched < minCount() || isSmall(denom - matched))) throw new WithheldError(tooFew(matched < minCount() ? "this cohort has" : "this cohort leaves out", STUDY));
+      const pts = listed ? (await chQuery(patientsSql)).data.map((r) => r.pid) : [];
       const out: string[] = [];
       out.push(`Cohort: ${matched.toLocaleString()} patients (of ${denom.toLocaleString()} with the anchor event, ${denom ? (100 * matched / denom).toFixed(1) : 0}%).`);
       if (histSql) {
-        const h = await chQuery(histSql);
+        const buckets = (await chQuery(histSql)).data;
+        const h = { data: listed ? buckets : poolSmall(buckets, (r) => Number(r.n), () => ({}) as (typeof buckets)[number]).filter((r) => r.n != null) };
         if (h.data.length) {
           out.push(`Days from A to first subsequent B (bucket=${histBucket}d): ` +
             h.data.map((r) => `${r.bucket}–${Number(r.bucket) + histBucket - 1}d:${r.n}`).join("  "));
         }
       }
-      out.push("Sample patients: " + pts.slice(0, 6).map((p) => `${PORTAL}/patient?studyId=${STUDY}&caseId=${p}`).join("  "));
+      if (!listed) out.push(`${STUDY} is aggregate-only on this deployment: counts are given, those under ${minCount()} patients withheld, and no patient is listed.`);
+      else out.push("Sample patients: " + pts.slice(0, 6).map((p) => `${PORTAL}/patient?studyId=${STUDY}&caseId=${p}`).join("  "));
       const cv = cohortCaveats(args);
       if (cv.length) out.push("CAVEATS (tell the user): " + cv.join(" | "));
       out.push(`Query ran in ${c._ms}ms scanning ${Number(c.statistics?.rows_read).toLocaleString()} rows.`);
@@ -196,8 +205,7 @@ export function registerTools(server: any, engine: ToolEngine = DIRECT): void {
     },
     async ({ gap, guard }: { gap: number; guard: boolean }) => {
       const { histSql, transSql } = compileLines(DB, STUDY, gap, guard);
-      const h = await chQuery(histSql);
-      const t = await chQuery(transSql);
+      const [h, t] = withheldLines(await chQuery(histSql), await chQuery(transSql), STUDY, DB);
       const out: string[] = [];
       out.push(`Lines per patient (gap=${gap}d${guard ? ", 'No prior medications' only" : ""}): ` +
         h.data.map((r) => `${Number(r.bucket) >= 8 ? "8+" : r.bucket}:${Number(r.n).toLocaleString()}`).join("  "));

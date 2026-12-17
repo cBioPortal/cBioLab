@@ -4,6 +4,7 @@ import { PAGED_KINDS, TABLE_CHUNK, pagedTable } from "../../../lib/views/rows.ts
 import { csvField, describeQuery } from "../../../lib/table-query.ts";
 import { TABLE_TSV_NAME, everyRowQuery, tsvLine } from "../../../lib/table-tsv.ts";
 import { withRequestCustomData } from "../../../lib/custom-data-server.ts";
+import { withReaderAccess } from "../../../lib/study-access-store.ts";
 import { isDrawn, type AnalysisDoc, type TableRows, type ViewResult } from "../../../lib/types.ts";
 import { pageStream } from "../../../lib/table-stream.ts";
 import { TABLE_COLUMNS_MAX } from "../../../lib/clinical-table.ts";
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
   } catch (e) {
     return new Response("cannot download: " + String((e as Error)?.message || e) + "\n", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
-  const run = <T,>(fn: () => Promise<T>) => withRequestCustomData(body.customData, fn, { refs: body.customRefs, req, uses: body });
+  const run = <T,>(fn: () => Promise<T>) => withReaderAccess(req, doc, () => withRequestCustomData(body.customData, fn, { refs: body.customRefs, req, uses: body }));
   const table = typeof body.table === "string" ? body.table : undefined;
   // the portal's table.tsv reads its first chunk of rows with the run that sizes it, so a table of up to TABLE_CHUNK rows runs once
   const firstPage = body.format === "table-tsv";

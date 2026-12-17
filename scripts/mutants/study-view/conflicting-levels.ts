@@ -16,5 +16,5 @@ export const mutants: Mutant[] = [
     find: "return [...levels].filter(([, l]) => l.size > 1)", replace: "return [...levels].filter(([, l]) => l.size > 2)" },
   { id: "lifted-attribute-counted-twice", layer: "counts", guard: "unit", file: "lib/custom-data.ts",
     effect: "A patient-level value read per sample is also kept as its patient row, so the attribute is charted at both levels again.",
-    find: "\" AND NOT (type = 'patient' AND attribute_name IN (\" + names + \"))\\n\" +", replace: "\"\\n\" +" },
+    find: "\" AND NOT (type = 'patient' AND attribute_name IN (\" + names + \"))\" + allowedSql(db)", replace: "allowedSql(db)" },
 ];

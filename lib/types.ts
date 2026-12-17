@@ -986,6 +986,8 @@ export type ClinicalFacet =
       disjunctive?: true;
       /** cases at its level with no value (the portal's NA slice), on the same basis as `values` */
       na?: number;
+      /** cases whose value an aggregate-only study does not name, together: they are in `patients`, so every share counts them */
+      withheld?: number;
     })
   | (FacetBase & {
       kind: "num"; min: number; max: number; median: number;
@@ -1174,6 +1176,8 @@ export interface DerivedRequest {
 }
 export interface ExploreResult {
   study: string; studies?: string[]; draftCount: number | null;
+  /** set when a selected study is aggregate-only: counts under this many are left out (lib/explore-withhold.ts) */
+  withheld?: number;
   /** clinical attributes the draft filters on that no selected study declares (a filter on one selects nobody) */
   unknownAttributes?: string[];
   /** the OncoKB pin when the gene tables and gene charts count drivers only; absent when they count every alteration */
