@@ -2,7 +2,8 @@
 // textQueryUtils.performSearchSingle, StudyListLogic.map_node_filterBySearchText): lowercased; words
 // that must all match, clauses joined by "or", "-word" to leave out, "quoted phrases". A phrase
 // matches a study's name, description or id as a substring. A study is listed when it, its cancer
-// type, the root type "All" or one of its priority groups matches, and none of them matches a "-"
+// type, the root type "All" or one of the priority groups given holding it (the homepage gives none:
+// one plain list since JJ's design review, #518) matches, and none of them matches a "-"
 // clause — so "breast" lists every study under a Breast type, and, as on the portal, "all" lists
 // every study and "-all" none. The portal's prefix filter (reference-genome:) is not offered: a
 // word's text before ":" is what is searched, as the portal reads an unknown prefix. Study tags
