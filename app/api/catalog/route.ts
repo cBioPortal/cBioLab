@@ -2,6 +2,7 @@ import { STUDY, withoutFailedQueries } from "../../../lib/ch";
 import { studyRouting, restrictedStudies } from "../../../lib/federation";
 import { catalogFor } from "../../../lib/study-catalog.ts";
 import { peerForStudy, remoteCatalog } from "../../../lib/federation-remote.ts";
+import { withReaderAccess } from "../../../lib/study-access-store.ts";
 import { pack, throughCache, cacheVersion, resultEntry } from "../../../lib/next-cache.ts";
 
 export async function GET(req: Request) {
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
     // Checked before the cache: a refusal is an answer to give, not one to keep.
     if (!(await studyRouting()).has(study)) return Response.json({ error: restrictedStudies.has(study)
       ? "Study '" + study + "' is restricted and not available here" : "Study '" + study + "' not found" }, { status: 400 });
-    return Response.json(await throughCache(async () => catalogEntry(study, await cacheVersion()), () => catalogFor(study)));
+    return Response.json(await withReaderAccess(req, { study }, () => throughCache(async () => catalogEntry(study, await cacheVersion()), () => catalogFor(study))));
   } catch (e) {
     return Response.json({ error: String((e as Error)?.message || e) }, { status: 500 });
   }

@@ -50,6 +50,8 @@ export interface EnrichmentResult {
   tested: number; untested: number; significant: number; minAltered: number;
   /** tested genes under minAltered, not listed */
   hidden?: number;
+  /** altered genes not tested: an aggregate-only study has too few in a group to report */
+  withheld?: number;
   test: string;
   /** the most significant genes with at least minAltered altered samples (≤300), the rest summarised in `grid` */
   rows: EnrichmentGene[];

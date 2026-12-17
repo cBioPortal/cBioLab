@@ -230,7 +230,7 @@ describe("describe_study", () => {
         { t: "Treatment", k: "AGENT", v: "CARBOPLATIN" },
         ...Array.from({ length: 12 }, (_, i) => ({ t: "Treatment", k: "SUBTYPE", v: "S" + i })),
       ]],
-      [/SELECT combo, count\(\) AS n FROM line_events/, [{ combo: "CARBOPLATIN+PEMETREXED" }, { combo: "PEMBROLIZUMAB" }]],
+      [/SELECT combo, count\(\) AS n, uniqExact\(patient_id\) AS pts FROM line_events/, [{ combo: "CARBOPLATIN+PEMETREXED" }, { combo: "PEMBROLIZUMAB" }]],
     ];
     const c = await connect();
     try {
@@ -286,6 +286,38 @@ describe("query_cohort", () => {
       assert.doesNotMatch(t, /Days from A to/, "no histogram outside BEFORE");
       assert.doesNotMatch(t, /CAVEATS/);
     } finally { await c.close(); }
+  });
+
+  for (const [name, value] of [["AGGREGATE_ONLY_STUDIES", "other_study, test_study"], ["AGGREGATE_ONLY_INSTANCES", "a"]]) {
+    test(`a study ${name} makes aggregate-only is counted, and no patient is asked for or named`, async () => {
+      answerCohort(25, 100, ["P1", "P2"], [{ bucket: 0, n: 13 }, { bucket: 10, n: 12 }]);
+      const before = process.env[name];
+      process.env[name] = value;
+      statements = [];
+      const c = await connect();
+      try {
+        const r = await c.call("query_cohort", { a: { eventType: "Diagnosis" }, b: { eventType: "Treatment" }, rel: { type: "BEFORE", maxDays: 120 } });
+        assert.notEqual(r.isError, true, textOf(r));
+        const t = textOf(r);
+        assert.match(t, /Cohort: 25 patients \(of 100 with the anchor event, 25\.0%\)/);
+        assert.match(t, /Days from A to first subsequent B/);
+        assert.doesNotMatch(t, /caseId=|\bP1\b/);
+        assert.match(t, /aggregate-only.*no patient is listed/);
+        assert.ok(!statements.some((s) => /AS pid\b[\s\S]*LIMIT 10\b/.test(s)), "the patient list is never queried");
+      } finally {
+        if (before === undefined) delete process.env[name]; else process.env[name] = before;
+        await c.close();
+      }
+    });
+  }
+
+  test("a study made aggregate-only beside this one leaves its sample patients linked", async () => {
+    answerCohort(25, 100, ["P1"]);
+    process.env.AGGREGATE_ONLY_STUDIES = "other_study";
+    const c = await connect();
+    try {
+      assert.match(textOf(await c.call("query_cohort", { a: { eventType: "Treatment" }, rel: { type: "NONE" } })), /caseId=P1/);
+    } finally { delete process.env.AGGREGATE_ONLY_STUDIES; await c.close(); }
   });
 
   test("an anchor no patient has gives 0, not a division by zero", async () => {

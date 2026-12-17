@@ -317,7 +317,7 @@ describe("R the remote path never carries the table's search or filters", () => 
   test("R1 the federation API has no lollipopRows: a request carrying it answers, and lollipopCounts gets no 6th argument (zod strips the unknown key)", async () => {
     const seen: unknown[][] = [];
     const protos = [PatientLevelResolver.prototype, AggregateResolver.prototype] as unknown as Record<string, unknown>[];
-    for (const p of protos) assert.equal(Object.hasOwn(p, "lollipopCounts"), false, "lollipopCounts is inherited from BaseResolver");
+    const own = protos.map((p) => Object.getOwnPropertyDescriptor(p, "lollipopCounts"));
     const fake = async (...args: unknown[]) => {
       seen.push(args);
       return { changes: [], types: [], totals: [], cohortSamples: 0, minCount: 1, annotated: false };
@@ -330,7 +330,7 @@ describe("R the remote path never carries the table's search or filters", () => 
       const without = await answerFederation("aggregates", { study: "s1", cohort: { all: [] }, lollipopGenes: ["KRAS"] });
       assert.equal(without.status, 200, JSON.stringify(without.body));
     } finally {
-      for (const p of protos) delete p.lollipopCounts;
+      protos.forEach((p, i) => { delete p.lollipopCounts; if (own[i]) Object.defineProperty(p, "lollipopCounts", own[i]); });
     }
     assert.equal(seen.length, 2);
     assert.equal(seen[0][5], undefined, "lollipopRows is not passed on: " + JSON.stringify(seen[0]));

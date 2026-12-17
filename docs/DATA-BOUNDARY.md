@@ -163,6 +163,12 @@ the studies that came via federation. A failed or refused peer call keeps the an
 cache, as a failed query does. A peer names the table it answered with, and an answer for any other table is refused:
 a peer on a build from before named tables answers every call with the timeline's list.
 
+**Adding a patient view to it.** A new patient view joins by adding a kind, its tables to
+`PEER_TABLES` and the peer's op, and `rowHolders(ctx, kind)`; `runRows`' `remote` option
+(`lib/views/rows.ts`) pages a peer's rows beside local databases. For an oncoprint the peer answers its
+study's share (`StudyInputs` in `lib/oncoprint.ts`), and the contract is assembled from it beside the
+local studies' rows.
+
 **A simulated peer — how the public deployment, dev servers and the gate federate.** Federation
 is offered through the federation API (`/api/federation/v1`); a second database is not queried
 directly. `LOOPBACK_PEER=<connection>` (e.g.
@@ -192,6 +198,16 @@ Today anyone who can reach a disclosing peer's `/api/federation/v1` can read wha
 is a statement of intent, not access control. Per-caller tokens (or mTLS), checked by the peer
 before the op runs, and an access log on the peer are the next step. Answers containing a
 peer's patients also enter the coordinator's result cache (same trust boundary as its own).
+
+## Aggregate-only studies
+
+`AGGREGATE_ONLY_STUDIES` and `AGGREGATE_ONLY_INSTANCES` hold a study of this deployment's own databases
+to aggregates, with no federation involved. A count can name a patient as surely as an id does, so such
+a study has a minimum cohort and gives no small count, beyond the missing methods above. A group an
+administrator grants the study to reads it as an ordinary one.
+
+**[AGGREGATE-ONLY.md](AGGREGATE-ONLY.md) is the specification**: what is guaranteed, with the code and
+tests behind each part, what is not, and what a new view must do.
 
 ## Federation: where it stands
 
@@ -261,6 +277,17 @@ suite fail. A test that cannot fail is decoration.
 
 ## Known limits — stated, not hidden
 
+- **The assistant sends what a page shows to a model provider.** The chat sidebar
+  (`CHAT_PROVIDER`) sends the page's content, and what its tools return, to Anthropic or
+  Bedrock whenever the reader asks. The patient page's **Summarize** button
+  (`app/portal/summarize-button.tsx`) makes that one click for one patient. It appears
+  only where the sidebar is on and the reader may use it, adds no setting of its own, and
+  says in its tooltip that the patient's data goes to the provider. The sidebar's history keeps
+  conversations in the reader's browser (`localStorage`) as text only, so no tool results are stored
+  at rest, but the assistant's own replies can still state patient facts, and the history menu says so.
+  The app never deletes a saved conversation (a reader archives one, and it stays), so on a shared
+  machine they remain until the browser's site data is cleared. A deployment that
+  must not send patient-level data to a model provider leaves the chat off.
 - **No small-cell suppression.** Facet and compare counts are exact, so a value
   with n=1 is disclosive under a strict privacy regime. Real federated platforms
   suppress or round low counts. This is the first thing to build if this ever

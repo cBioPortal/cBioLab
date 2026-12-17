@@ -105,6 +105,11 @@ export const SETTINGS: readonly SettingSpec[] = [
     check: (v) => { for (const id of list(v)) if (!/^[A-Za-z0-9._-]{1,120}$/.test(id)) throw new Error("'" + id.slice(0, 80) + "' is not a study id"); },
   },
   {
+    name: "AGGREGATE_ONLY_MIN_COUNT", group: "access", editable: true,
+    help: "the fewest patients an aggregate-only study answers about (default 10): smaller cohorts are refused and smaller counts withheld",
+    check: (v) => { if (v !== "" && !/^[1-9]\d{0,8}$/.test(v)) throw new Error("AGGREGATE_ONLY_MIN_COUNT is a whole number of 1 or more"); },
+  },
+  {
     name: "STUDY_ALLOW", group: "access", editable: true,
     help: "when set, only these study ids are routed; every other study is unreachable from every surface",
     check: (v) => { for (const id of list(v)) if (!/^[A-Za-z0-9._-]{1,120}$/.test(id)) throw new Error("'" + id.slice(0, 80) + "' is not a study id"); },
