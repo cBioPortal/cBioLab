@@ -103,6 +103,9 @@ shortcut that gives a plausible wrong number), the trap is named.
   entitled caller; an aggregate-only one returns counts and sums, never ids. The guarantee is a
   missing method, not a flag (invariant 10, `docs/DATA-BOUNDARY.md`). A view is drawn over every
   patient of its cohorts or not at all (`lib/view-coverage.ts`).
+- **Aggregate-only study** — a study of this deployment's own that its settings hold to aggregates. It
+  also has a minimum cohort and gives no small count, which a peer's study does not promise
+  ([AGGREGATE-ONLY.md](AGGREGATE-ONLY.md)).
 - **Federation** — answering across participants: each answers its own part in its own database,
   and the analysis layer combines additive parts (counts, sums, moments). Overlap between studies
   is not deduplicated, and a view over several says so.

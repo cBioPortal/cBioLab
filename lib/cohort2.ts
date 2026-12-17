@@ -24,6 +24,7 @@ import type { DriverSettings } from "./driver-settings.ts";
 import { clinicalValueFoldSql, foldedEqualsSql } from "./event-names.ts";
 import { linesCtes, DEFAULT_LINE_GAP } from "./treatment-lines.ts";
 import { activeCustomData, clinicalTable } from "./custom-data.ts";
+import { assertAttributeAllowed, guardCohortSql } from "./aggregate-only.ts";
 import { UPLOAD_DATASET_RE, customAttr } from "./custom-data-names.ts";
 import { idSetTable, idSetIfLoaded, ID_SET_UUID } from "./id-sets.ts";
 import { lockClause } from "./cohort-lock.ts";
@@ -112,6 +113,7 @@ function tooManyValues(what: string, n: number, limit: number): void {
 function clinicalLeafSql(leaf: ClinicalLeaf, ctx: Ctx): LeafIds {
   const attr = String(leaf.attribute || "");
   if (!attr || attr.length > 200) throw new Error("invalid clinical attribute");
+  assertAttributeAllowed(attr, ctx.study, dbOf(ctx));
   rejectPer(leaf, "clinical");
   const conds: string[] = [];
   if (Array.isArray(leaf.values) && leaf.values.length) {
@@ -765,8 +767,12 @@ function normalizeSugar(def: CohortDef): CohortDef {
   return def;
 }
 
-// def -> SQL producing the cohort's samples, one row each: (pid, sid), bare stable ids
-export function compileCohortDef(def: CohortDef | null | undefined, { oncokbPin, hotspotPins, profiles, gaProfiles, study = STUDY, db }: Partial<CompileCtx> = {}): string {
+// def -> SQL producing the cohort's samples, one row each: (pid, sid), bare stable ids. An
+// aggregate-only study's cohort carries the check that it is large enough (lib/aggregate-only.ts).
+export function compileCohortDef(def: CohortDef | null | undefined, ctx: Partial<CompileCtx> = {}): string {
+  return guardCohortSql(definitionSql(def, ctx), ctx.study ?? STUDY, ctx.db || DB);
+}
+function definitionSql(def: CohortDef | null | undefined, { oncokbPin, hotspotPins, profiles, gaProfiles, study = STUDY, db }: Partial<CompileCtx>): string {
   if (!def) return baseSamplesSql(study, db || DB);
   // a locked cohort is its frozen patients wherever it is compiled, not only inside runAnalysis
   // (which has already made it so, lib/cohort-lock.ts): Explore, an oncoprint spec, a link

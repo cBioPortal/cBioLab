@@ -14,6 +14,7 @@ import { analysisText } from "../../lib/result-text.ts";
 import { fmtInt } from "../../lib/chart/format.ts";
 import type { AnalysisDoc, AnalysisResult } from "../../lib/types.ts";
 import { api } from "../lab/api.ts";
+import { readersGrants, withoutGrantedStudies } from "../../lib/agent-access.ts";
 import { tabSlice, type PageLayout } from "./page-doc.ts";
 
 export interface PortalBridge {
@@ -151,7 +152,7 @@ export function usePortalTools(bridge: PortalBridge): void {
   const ref = useRef(bridge);
   ref.current = bridge;
   useEffect(() => {
-    const t = exposeTools(bridge.page, portalTools(() => ref.current), {});
+    const t = exposeTools(bridge.page, withoutGrantedStudies(portalTools(() => ref.current), () => readersGrants(api.studies), () => [ref.current.doc, ref.current.subject]), {});
     return t.cleanup;
   }, [bridge.page]);
 }
