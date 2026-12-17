@@ -1,8 +1,8 @@
 // The study search as cBioPortal's query page reads it (QueryParser.parseSearchQuery, Phrase.match,
 // textQueryUtils.performSearchSingle, StudyListLogic.map_node_filterBySearchText): lowercased; words
 // that must all match, clauses joined by "or", "-word" to leave out, "quoted phrases". A phrase
-// matches a study's name, description or id as a substring. A study is listed when it, a type on
-// its OncoTree path, the root type "All" or one of its priority groups matches, and none of them matches a "-"
+// matches a study's name, description or id as a substring. A study is listed when it, its cancer
+// type, the root type "All" or one of its priority groups matches, and none of them matches a "-"
 // clause — so "breast" lists every study under a Breast type, and, as on the portal, "all" lists
 // every study and "-all" none. The portal's prefix filter (reference-genome:) is not offered: a
 // word's text before ":" is what is searched, as the portal reads an unknown prefix. Study tags
@@ -10,7 +10,7 @@
 
 export type SearchClause = { kind: "and"; phrases: string[] } | { kind: "not"; phrase: string };
 export interface SearchNode { name?: string; description?: string | null; id?: string }
-export interface SearchableStudy { id: string; name: string; description?: string | null; cancerType?: string; typePath?: string[] }
+export interface SearchableStudy { id: string; name: string; description?: string | null; cancerType?: string }
 
 const NOT = "-";
 /** the portal's root cancer type, every typed study's last ancestor (CancerStudyTreeData rootCancerType) */
@@ -89,10 +89,8 @@ export function searchStudies<T extends SearchableStudy>(studies: T[], query: st
   const clauses = parseStudySearch(query);
   if (!clauses.length) return [...studies];
   return studies.filter((s) => {
-    // its ancestors: every type on its OncoTree path (else its cancer type), then the root
-    const types = s.typePath?.length ? s.typePath : s.cancerType ? [s.cancerType] : [];
     const items: SearchNode[] = [{ name: s.name, description: s.description, id: s.id },
-      ...types.map((name) => ({ name })), ...(types.length ? [{ name: ROOT }] : []),
+      ...(s.cancerType ? [{ name: s.cancerType }, { name: ROOT }] : []),
       ...groups.filter((g) => g.ids.includes(s.id)).map((g) => ({ name: g.name }))];
     let listed = false;
     for (const n of items) {

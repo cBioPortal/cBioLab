@@ -6,7 +6,6 @@ import { sq } from "./compiler.ts";
 import { isRestrictedStudy } from "./federation.ts";
 import { syncedStudiesSql } from "./annotation-store.ts";
 import type { DataTypeId } from "./data-type-filter.ts";
-import { typePath } from "./cancer-type-tree.ts";
 
 export type StudyRow = {
   id: string; name: string; cancerType: string;
@@ -14,8 +13,6 @@ export type StudyRow = {
   caps: Record<string, boolean>; oncokb: boolean;
   /** its PubMed ids as the study records them (comma-separated), for the study list's PubMed link; none when it records none */
   pmid?: string | null;
-  /** its type's OncoTree path, top-level type down to its own (lib/cancer-type-tree.ts); a peer's may lack it */
-  typePath?: string[];
   /** its description as the study records it (HTML), which the query page's search reads and its ⓘ shows */
   description?: string | null;
   /** its count for each of the query page's data types (lib/data-type-filter.ts); a peer's may lack it */
@@ -61,9 +58,8 @@ export async function studiesFor(conn: ChConn): Promise<StudyRow[]> {
   const [dt, tr] = await Promise.all([q(dataTypesSql(db)), q(treatmentPatientsSql(db))]);
   const dtMap = new Map(dt.data.map((x) => [x.id, x] as const)), trMap = new Map(tr.data.map((x) => [x.id, x] as const));
 
-  const toc = await q("SELECT type_of_cancer_id AS id, name, parent FROM " + db + ".type_of_cancer");
+  const toc = await q("SELECT type_of_cancer_id AS id, name FROM " + db + ".type_of_cancer");
   const tocMap = new Map<string, string>(toc.data.map((x) => [x.id, x.name]));
-  const tocTree = new Map(toc.data.map((x) => [x.id, { name: x.name, parent: x.parent }] as const));
 
   // OncoKB coverage is a property of the annotation store, not of this instance
   let oncokb = new Set<string>();
@@ -77,7 +73,7 @@ export async function studiesFor(conn: ChConn): Promise<StudyRow[]> {
     const types = gpMap.get(x.id) || new Set<string>();
     return {
       id: x.id, name: x.name, pmid: x.pmid ? String(x.pmid) : null, description: x.description ? String(x.description) : null,
-      cancerType: tocMap.get(x.toc) || x.toc, typePath: typePath(x.toc, tocTree),
+      cancerType: tocMap.get(x.toc) || x.toc,
       patients: Number(x.patients), samples: Number(x.samples),
       timelinePatients: evMap.get(x.id) || 0,
       caps: {

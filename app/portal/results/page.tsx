@@ -146,7 +146,7 @@ export default function ResultsPage() {
       <DialogContent aria-describedby={undefined}
         className="modifyquerydialog flex h-[90vh] w-[94vw] max-w-[94vw] flex-col gap-3 overflow-auto p-6 sm:max-w-[94vw]">
         <DialogHeader><DialogTitle className="text-base">Modify query</DialogTitle></DialogHeader>
-        {modifying && <QueryFlow initial={target} explore={false} atForm />}
+        {modifying && <QueryFlow initial={target} explore={false} />}
       </DialogContent>
     </Dialog>
     {page.note && <p className="note">{page.note}</p>}
