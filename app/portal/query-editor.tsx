@@ -4,8 +4,7 @@
 // case-set choice (lib/query-options.ts) — read, written and checked against the page's limits here. The homepage's flow (app/_home/query-flow.tsx) asks for it; Explore
 // asks for a filtered selection's genes in QueryGenesDialog, below.
 import { useCallback, useState } from "react";
-import { GeneQueryDialog, GeneQueryInPage } from "../_genes/GeneQueryDialog.tsx";
-import type { QueryCheck } from "../../lib/gene-query.ts";
+import { GeneQueryDialog } from "../_genes/GeneQueryDialog.tsx";
 import type { Clause } from "../../lib/types";
 import { encodeParam, decodeParam } from "./page-doc.ts";
 import { readOptions, writeOptions, resolveQuery, queryLimitProblem, unmatchedCaseIdsError, CUSTOM_CASE_SET, type QueryOptions } from "../../lib/query-options.ts";
@@ -72,43 +71,19 @@ async function saveCaseIds(studies: string[], ids: string[], level: "sample" | "
  * and Explore all ask for genes with it; the Results page's "Edit genes" asks for genes alone
  * (`options: false`), keeping the page's choice.
  */
-export function QueryGenesDialog({ target, names, onClose, options = true }: QueryGenesProps & {
+export function QueryGenesDialog({ target, names, onClose, options = true }: {
+  /** what to query; `query` is the text the dialog starts from (the Results page's own, when modifying); `title` replaces "Query …" */
+  target: (Omit<ResultsTarget, "query"> & { query?: string; title?: string }) | null;
   /** study names by id, for the title */
   names: Map<string, string>;
   onClose: () => void;
-}) {
-  const [chosen, setChosen] = useState<QueryOptionsStatus | null>(null);
-  const form = useQueryGenes({ target, options }, chosen, setChosen);
-  const n = target?.studies.length || 0;
-  const what = n === 1 ? names.get(target!.studies[0]) || target!.studies[0] : n + " studies";
-  return (
-    <GeneQueryDialog open={!!target} onOpenChange={(o) => { if (!o) { setChosen(null); onClose(); } }} title={target?.title || "Query " + what} {...form} />
-  );
-}
-
-/**
- * The same query in the page (the homepage after "Query By Gene", as cBioPortal's query page): the
- * profiles, the case set and the genes under the selected studies, and a large Submit Query.
- */
-export function QueryGenesForm({ target, options = true, onDraft }: QueryGenesProps & {
-  target: NonNullable<QueryGenesProps["target"]>;
-  /** the genes as typed, so the page can start the form from them again */
-  onDraft?: (text: string) => void;
-}) {
-  const [chosen, setChosen] = useState<QueryOptionsStatus | null>(null);
-  return <GeneQueryInPage {...useQueryGenes({ target, options }, chosen, setChosen)} onDraft={onDraft} />;
-}
-
-interface QueryGenesProps {
-  /** what to query; `query` is the text the form starts from (the Results page's own, when modifying); `title` replaces "Query …" */
-  target: (Omit<ResultsTarget, "query"> & { query?: string; title?: string }) | null;
   /** offer the profile and case-set choice */
   options?: boolean;
-}
-
-/** the query form's props for the gene editor, in a dialog or the page: its options above and what they refuse */
-function useQueryGenes({ target, options = true }: QueryGenesProps, chosen: QueryOptionsStatus | null, setChosen: (s: QueryOptionsStatus) => void) {
-  const onOptions = useCallback((s: QueryOptionsStatus) => setChosen(s), [setChosen]);
+}) {
+  const [chosen, setChosen] = useState<QueryOptionsStatus | null>(null);
+  const onOptions = useCallback((s: QueryOptionsStatus) => setChosen(s), []);
+  const n = target?.studies.length || 0;
+  const what = n === 1 ? names.get(target!.studies[0]) || target!.studies[0] : n + " studies";
   const narrowed = target?.filters.length ? "The query keeps the " + target.filters.length + " filter" + (target.filters.length === 1 ? "" : "s") + " on them." : "";
   const exploreHref = target ? "/lab?" + new URLSearchParams({ tab: "explore", study: target.studies.join(",") }).toString() : "/lab";
   const limit = queryProductLimit(usePublicEnv());
@@ -134,14 +109,14 @@ function useQueryGenes({ target, options = true }: QueryGenesProps, chosen: Quer
     // the page is leaving: keep the dialog as it is until it has
     return new Promise<void>(() => {});
   };
-  return {
-    mode: "oql" as const, value: target?.query || "",
-    max: RESULTS_MAX_GENES, applyLabel: "Submit Query",
-    description: narrowed,
-    above: options && target ? <QueryOptionsPanel studies={target.studies} filtered={target.filters.length > 0} initial={target.options || null}
-      exploreHref={exploreHref} onChange={onOptions} /> : undefined,
-    blockers: options ? chosen?.problems || [] : [], waiting: options && (!chosen || chosen.pending),
-    refuse: options && chosen?.options && target ? (entries: string[]) => resolveQuery(chosen.options!, entries, target.studies.length, new Set(chosen.held), chosen.expression).error || null : undefined,
-    onApply: (text: string, c: QueryCheck) => submit(text, c.entries.map((e) => e.text), c.genes.length),
-  };
+  return (
+    <GeneQueryDialog open={!!target} onOpenChange={(o) => { if (!o) { setChosen(null); onClose(); } }} mode="oql" value={target?.query || ""} max={RESULTS_MAX_GENES}
+      title={target?.title || "Query " + what} applyLabel="Submit Query"
+      description={narrowed}
+      above={options && target ? <QueryOptionsPanel studies={target.studies} filtered={target.filters.length > 0} initial={target.options || null}
+        exploreHref={exploreHref} onChange={onOptions} /> : undefined}
+      blockers={options ? chosen?.problems || [] : []} waiting={options && (!chosen || chosen.pending)}
+      refuse={options && chosen?.options && target ? (entries) => resolveQuery(chosen.options!, entries, target.studies.length, new Set(chosen.held), chosen.expression).error || null : undefined}
+      onApply={(text, c) => submit(text, c.entries.map((e) => e.text), c.genes.length)} />
+  );
 }

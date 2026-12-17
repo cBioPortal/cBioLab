@@ -344,13 +344,7 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
   );
 }
 
-/**
- * The form's state and its parts, for the dialog (GeneQueryBody) or the page (GeneQueryInPage): the
- * genes step (the editor, under "Enter Genes:" when there is a form above), what stops applying in
- * words, and apply itself. `done` follows an apply the place it is in need not wait for.
- */
-function useGeneForm({ mode, value, onApply, min = 1, max = 30, groups = false, applyLabel = "Apply", above, blockers = [], waiting = false, refuse }:
-  Omit<GeneQueryDialogProps, "open" | "onOpenChange" | "title">, done: () => void, sideClass?: string) {
+function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply, min = 1, max = 30, groups = false, applyLabel = "Apply", above, blockers = [], waiting = false, refuse }: GeneQueryDialogProps) {
   const lists = useGeneLists();
   const [status, setStatus] = useState<GeneEditorStatus | null>(null);
   const [applying, setApplying] = useState(false);
@@ -359,42 +353,19 @@ function useGeneForm({ mode, value, onApply, min = 1, max = 30, groups = false, 
   const problems = [...blockers, ...(refused ? [refused] : []), ...(status?.problems || [])];
   const blocked = !status || status.blocked || blockers.length > 0 || !!refused || waiting || applying;
   const how = mode === "oql" ? "One gene per line, optionally with what counts as altered in it (OQL)." : "Gene symbols separated by spaces" + (groups ? "; [A B] draws A and B as one row." : ".");
+  // with the form above, the genes are its last step and say how to write them there
+  const about = above ? description || "" : description ?? how;
   const apply = () => {
     if (!status || blocked) return;
     lists.remember(status.text, mode);
     setFailed(null);
     const r = onApply(status.text.trim(), status.check);
-    if (!(r instanceof Promise)) { done(); return; }
+    if (!(r instanceof Promise)) { onOpenChange(false); return; }
     setApplying(true);
-    r.then((msg) => { if (typeof msg === "string") { setFailed(msg); setApplying(false); } else done(); },
+    r.then((msg) => { if (typeof msg === "string") { setFailed(msg); setApplying(false); } else onOpenChange(false); },
       (e) => { setFailed(String(e?.message || e)); setApplying(false); });
   };
   const why = applying ? applyLabel.toLowerCase() + "…" : waiting ? "waiting for the form to load" : status?.pending ? "waiting for the symbols to be checked" : problems.join("\n");
-  const editor = <GeneQueryEditor mode={mode} value={value} min={min} max={max} groups={groups} onChange={setStatus} onSubmit={apply}
-    sideClass={sideClass} placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
-  // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
-  const genes = above ? <section className={cn(STEP_WELL, "gap-2")}>
-    <StepHeading n={3} label="Enter Genes:" hint={how}
-      aside={<a className="text-link underline" href={OQL_DOCS} target="_blank" rel="noreferrer">Hint: Learn Onco Query Language (OQL) to write more powerful queries</a>} />
-    {editor}</section> : editor;
-  const note = failed
-    ? <span role="alert" className="text-sm text-destructive">{failed}</span>
-    : <span className="text-sm text-muted-foreground" data-tip={problems.join("\n")}>
-        {status?.pending ? "checking symbols…" : problems.length ? problems.length + " to fix" : ""}
-      </span>;
-  const submit = (size?: "lg") => (
-    <Button size={size} className={size ? "px-10" : undefined} onClick={apply} disabled={blocked} data-tip={blocked ? why : applyLabel.toLowerCase() + " (⌘/Ctrl+Enter)"}>
-      {applying && <span className="spinner" aria-hidden="true" />}{applyLabel}
-    </Button>
-  );
-  return { how, genes, note, submit, failed, text: status?.text };
-}
-
-function GeneQueryBody(p: GeneQueryDialogProps) {
-  const { onOpenChange, title, description, above } = p;
-  const f = useGeneForm(p, () => onOpenChange(false), "max-h-[max(10rem,calc(88vh-15rem))]");
-  // with the form above, the genes are its last step and say how to write them there
-  const about = above ? description || "" : description ?? f.how;
   return (
     <DialogContent data-tw className={cn("gene-query-dialog top-[6vh] max-h-[88vh] translate-y-0 overflow-y-auto sm:max-w-4xl", above ? "gap-3" : "gap-4")} {...(about ? {} : { "aria-describedby": undefined })}>
       <DialogHeader>
@@ -402,33 +373,27 @@ function GeneQueryBody(p: GeneQueryDialogProps) {
         {about && <DialogDescription className="text-md">{about}</DialogDescription>}
       </DialogHeader>
       {above}
-      {f.genes}
+      {(() => {
+        const editor = <GeneQueryEditor mode={mode} value={value} min={min} max={max} groups={groups} onChange={setStatus} onSubmit={apply}
+          sideClass="max-h-[max(10rem,calc(88vh-15rem))]" placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
+        // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
+        return above ? <section className={cn(STEP_WELL, "gap-2")}>
+          <StepHeading n={3} label="Enter Genes:" hint={how}
+            aside={<a className="text-link underline" href={OQL_DOCS} target="_blank" rel="noreferrer">Hint: Learn Onco Query Language (OQL) to write more powerful queries</a>} />
+          {editor}</section> : editor;
+      })()}
       <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 items-center gap-2 border-t bg-card px-6 py-3">
-        <span className={cn(f.failed && "mr-auto")}>{f.note}</span>
+        {failed
+          ? <span role="alert" className="mr-auto text-sm text-destructive">{failed}</span>
+          : <span className="text-sm text-muted-foreground" data-tip={problems.join("\n")}>
+              {status?.pending ? "checking symbols…" : problems.length ? problems.length + " to fix" : ""}
+            </span>}
         <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-        {f.submit()}
+        <Button onClick={apply} disabled={blocked} data-tip={blocked ? why : applyLabel.toLowerCase() + " (⌘/Ctrl+Enter)"}>
+          {applying && <span className="spinner" aria-hidden="true" />}{applyLabel}
+        </Button>
       </DialogFooter>
     </DialogContent>
-  );
-}
-
-/**
- * The same form in the page, as cBioPortal's query page has it after "Query By Gene": the form above
- * (profiles, case set), the genes, and a large Submit under them with what stops it beside.
- */
-export function GeneQueryInPage({ onDraft, ...p }: Omit<GeneQueryDialogProps, "open" | "onOpenChange" | "title"> & {
-  /** the genes as typed, for a page that keeps them while the form is closed */
-  onDraft?: (text: string) => void;
-}) {
-  const f = useGeneForm(p, () => {});
-  useEffect(() => { if (f.text !== undefined) onDraft?.(f.text); }, [f.text]);   // eslint-disable-line react-hooks/exhaustive-deps -- tells the page of a new text, not of a new callback
-  return (
-    <div data-tw className="gene-query-form flex flex-col gap-3">
-      {p.description && <p className="m-0 text-md text-muted-foreground">{p.description}</p>}
-      {p.above}
-      {f.genes}
-      <div className="flex flex-wrap items-center gap-3">{f.submit("lg")}{f.note}</div>
-    </div>
   );
 }
 
