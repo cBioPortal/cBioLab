@@ -163,6 +163,12 @@ the studies that came via federation. A failed or refused peer call keeps the an
 cache, as a failed query does. A peer names the table it answered with, and an answer for any other table is refused:
 a peer on a build from before named tables answers every call with the timeline's list.
 
+**Adding a patient view to it.** A new patient view joins by adding a kind, its tables to
+`PEER_TABLES` and the peer's op, and `rowHolders(ctx, kind)`; `runRows`' `remote` option
+(`lib/views/rows.ts`) pages a peer's rows beside local databases. For an oncoprint the peer answers its
+study's share (`StudyInputs` in `lib/oncoprint.ts`), and the contract is assembled from it beside the
+local studies' rows.
+
 **A simulated peer — how the public deployment, dev servers and the gate federate.** Federation
 is offered through the federation API (`/api/federation/v1`); a second database is not queried
 directly. `LOOPBACK_PEER=<connection>` (e.g.
