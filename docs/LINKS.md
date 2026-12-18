@@ -42,7 +42,9 @@ no less than the `?doc=` link it stands for.
 
 **When a link is stored: only when someone asks for one.**
 - **Copy link** (`app/_links/copy-link.tsx`, `copyLink()`) is in the header of every page that
-  keeps its state in its URL (the lab and the portal pages), always: even a 1,000-character link
+  keeps its state in its URL (the lab and the portal pages) for a reader with labs on
+  (`lib/labs.ts`: the header's own tools show only then), and in the bar a page past its limit
+  shows, whoever reads it (`app/_links/link-gate.tsx`), so a held page can always be linked. Even a 1,000-character link
   is too long to paste comfortably, so anything long in the page is stored, whatever the address's
   length. A page with nothing long is linked as it is. The link goes on the clipboard and is shown
   beside the button, so it can be copied by hand where the clipboard is refused, and the address

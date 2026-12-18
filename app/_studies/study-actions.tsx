@@ -67,7 +67,10 @@ export function PortalRowActions({ s, summary }: { s: { id: string; name: string
         ? <Button asChild variant="ghost" size="icon-xs" className={ICON_LINE}>
             <a href={"https://www.ncbi.nlm.nih.gov/pubmed/" + pmid} target="_blank" rel="noreferrer" data-tip="PubMed" aria-label={"Open " + s.name + " in PubMed"} onClick={stop}><BookOpen /></a>
           </Button>
-        : <Button variant="ghost" size="icon-xs" className={ICON_LINE} disabled data-tip={s.name + " has no PubMed id"} aria-label={"Open " + s.name + " in PubMed"}><BookOpen /></Button>}
+        // aria-disabled, not disabled: a disabled button takes no pointer events, so its tip never showed (the row's did)
+        // and a click went through to the row's <label>, ticking the study
+        : <Button variant="ghost" size="icon-xs" className={cn(ICON_LINE, "cursor-default opacity-50 hover:bg-transparent hover:text-muted-foreground")} aria-disabled="true"
+            data-tip={s.name + " has no PubMed id"} aria-label={"Open " + s.name + " in PubMed"} onClick={(e) => { e.preventDefault(); stop(e); }}><BookOpen /></Button>}
       <Button asChild variant="ghost" size="icon-xs" className={ICON_LINE}>
         <a href={summary} data-tip="View clinical and genomic data of this study" aria-label={"study summary of " + s.name} onClick={stop}><PieChart /></a>
       </Button>

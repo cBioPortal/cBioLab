@@ -8,7 +8,7 @@
 //   here), saying where it came from, rather than opening the page without them.
 // - while the page's address holds less than the page, a bar across the top says so and offers
 //   Copy link.
-// - tells the header this page has a link to copy (LinkedPage), so Copy link is always there.
+// - tells the header this page has a link to copy (LinkedPage), so the header offers Copy link (with labs on: lib/labs.ts; the held bar below offers its own to every reader).
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, Info } from "lucide-react";
