@@ -4,10 +4,15 @@
 // link), set as data-theme on <html>, which the colour tokens in app/globals.css read; with none
 // set the page follows the system. Choosing the scheme the system already has forgets the choice,
 // so the page follows the system again. THEME_SCRIPT applies a stored choice before first paint.
+// The switch is one of cBioLab's own tools, in the header only with labs on (lib/labs.ts), so a
+// stored choice applies only then: with labs off the page follows the system, as the header says,
+// and a choice made earlier (with labs on, or before the switch moved behind it) cannot strand a
+// reader in a scheme they have no switch to leave.
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "./button";
 import { TB } from "./toolbar.ts";
+import { LABS_KEY } from "../../lib/labs.ts";
 
 type Scheme = "light" | "dark";
 const KEY = "cbiolab-theme";
@@ -15,7 +20,16 @@ const EVENT = "cbiolab-theme";
 
 /** Run in <head> before the page paints, so a stored choice never flashes the other scheme first. */
 export const THEME_SCRIPT =
-  `try{var t=localStorage.getItem(${JSON.stringify(KEY)});if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
+  `try{var t=localStorage.getItem(${JSON.stringify(KEY)});if(localStorage.getItem(${JSON.stringify(LABS_KEY)})==="on"&&(t==="light"||t==="dark"))document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
+
+/** the stored choice applied while labs is on, and set aside (the page following the system) while it is off; told by useLabs as it reads or changes */
+export function followStoredScheme(labs: boolean): void {
+  let t: string | null = null;
+  try { t = localStorage.getItem(KEY); } catch { /* storage blocked: no stored choice */ }
+  const root = document.documentElement;
+  if (labs && (t === "light" || t === "dark")) root.setAttribute("data-theme", t); else root.removeAttribute("data-theme");
+  window.dispatchEvent(new Event(EVENT));
+}
 
 const systemScheme = (): Scheme => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 

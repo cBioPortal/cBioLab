@@ -119,9 +119,12 @@ async function main() {
   // header and links on every page (a dark system shows the page dark), none of cBioLab's own pages
   // or tools (the light/dark switch, Copy link and the sign-in among them) until ?labs=on (remembered in this browser, ?labs=off undoes
   // it), no Example Queries column, and the GENIE notice
-  const frameName = "the portal's frame: its header and links on every page, dark mode, cBioLab's own links only with ?labs=on (remembered, ?labs=off), ?saved= opening the manager, no Example Queries, the GENIE notice";
+  const frameName = "the portal's frame: its header and links on every page, dark mode, cBioLab's own links and a stored light/dark choice only with ?labs=on (remembered, ?labs=off), ?saved= opening the manager, no Example Queries, the GENIE notice";
   try {
     const dark = await browser.newContext({ viewport: { width: 1400, height: 1000 }, colorScheme: "dark" });
+    // a light/dark choice stored earlier (with labs on, or before the switch moved behind it) applies only
+    // with labs on: without labs the switch is hidden, so the page follows the system (dark here)
+    await dark.addInitScript(() => { try { localStorage.setItem("cbiolab-theme", "light"); } catch { /* about:blank has no storage */ } });
     const fp = await dark.newPage();
     const read = () => fp.evaluate(() => ({
       nav: [...document.querySelectorAll("header nav[aria-label=cBioPortal] a")].map((a) => [a.textContent, a.getAttribute("href")]),
@@ -167,11 +170,11 @@ async function main() {
       got.toggle === 0 && on.toggle === 1 && got.theme === null && got.bg !== "rgb(255, 255, 255)" &&
       got.labs.length === 0 && got.own === 0 && got.examples === 0 &&
       JSON.stringify(other.nav.map((n) => n[0])) === JSON.stringify(want) && other.labs.length === 0 && other.own === 0 &&
-      JSON.stringify(on.labs) === JSON.stringify(labLinks) && on.own === 2 && on.stored === "on" && !/labs=/.test(on.address) &&
-      kept.labs.length === labLinks.length && off.labs.length === 0 && off.own === 0 && !/labs=/.test(off.address) &&
+      JSON.stringify(on.labs) === JSON.stringify(labLinks) && on.own === 2 && on.stored === "on" && !/labs=/.test(on.address) && on.theme === "light" &&
+      kept.labs.length === labLinks.length && off.labs.length === 0 && off.own === 0 && !/labs=/.test(off.address) && off.theme === null &&
       savedOpen && savedDropped &&
       /^Looking for AACR Project GENIE, the largest public clinicogenomic cancer dataset\? It's available here\./.test(got.genie),
-      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, toggle: on.toggle, stored: on.stored, address: on.address }, kept: kept.labs.length, off: { labs: off.labs, address: off.address }, logo: logo.byteLength, savedOpen, savedDropped }));
+      JSON.stringify({ got: { ...got, nav: got.nav.length }, other: other.labs, on: { labs: on.labs, own: on.own, toggle: on.toggle, stored: on.stored, address: on.address, theme: on.theme }, kept: kept.labs.length, off: { labs: off.labs, address: off.address, theme: off.theme }, logo: logo.byteLength, savedOpen, savedDropped }));
   } catch (e) { ok(frameName, false, String(e.message).split("\n")[0].slice(0, 200)); }
 
   // the portal's Data type filter (lib/data-type-filter.ts): its rows with the studies and samples
@@ -339,6 +342,37 @@ async function main() {
       (about.pmid ? pubmed === "https://www.ncbi.nlm.nih.gov/pubmed/" + about.pmid : pubmed === true) && summary === "/lab?tab=explore&study=" + STUDY,
       JSON.stringify({ cbiolab, tip: (tip || "").slice(0, 60), plain: plain.slice(0, 60), pmid: about.pmid, pubmed, summary }));
   } catch (e) { ok(iconsName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+
+  // a study with no PubMed id (the study list's answer stripped of its id, so the warehouse's own need
+  // not lack one): its greyed book says so on hover and a click on it leaves the row alone. It was a
+  // disabled <button>, which takes no pointer events: the row's own tip showed, and the click went
+  // through to the row's <label> and ticked the study.
+  const noPubName = "a study without a PubMed id: its greyed book says so on hover, and a click on it does not tick the row";
+  {
+    const np = await ctx.newPage();
+    try {
+      await np.route(/\/api\/studies(\?.*)?$/, async (route) => {
+        const r = await route.fetch(), j = await r.json();
+        for (const s of j.studies || []) if (s.id === STUDY) s.pmid = null;
+        await route.fulfill({ response: r, json: j });
+      });
+      await np.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      await np.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+      const theRow = np.locator(".study-row:not(.study-head)").filter({ has: np.locator("button[aria-label$=' in PubMed']") }).first();
+      const book = theRow.locator("button[aria-label$=' in PubMed']");
+      const box = await book.boundingBox();
+      // the pointer as a reader's: at the icon's place, whatever is on top there
+      await np.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const shown = await np.waitForFunction(() => [...document.body.children].map((e) => e.textContent || "").find((t) => / has no PubMed id$/.test(t)) || null, null, { timeout: 5000 })
+        .then((h) => h.jsonValue(), () => null);
+      const before = await theRow.getByRole("checkbox").getAttribute("aria-checked");
+      await np.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await np.waitForTimeout(300);
+      const after = await theRow.getByRole("checkbox").getAttribute("aria-checked");
+      ok(noPubName, !!shown && before === "false" && after === "false" && (await book.isDisabled()), JSON.stringify({ shown, before, after }));
+    } catch (e) { ok(noPubName, false, String(e.message).split("\n")[0].slice(0, 200)); }
+    await np.close();
+  }
 
   // the search in the portal's syntax (QueryParser, StudyListLogic; lib/study-search.ts): the example
   // queries beside the box, one picked replacing the search; a word matches a study's name, id or
