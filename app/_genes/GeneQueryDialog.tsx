@@ -5,7 +5,7 @@
 // browser has used or saved. `mode` decides what the text is: "oql" — each entry a gene and what
 // counts as altered in it — or "genes", cBioPortal's gene list, where `[A B]` is one merged row.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookmarkPlus, Check, CircleAlert, History, Search, Star, Trash2, TriangleAlert, X } from "lucide-react";
+import { BookmarkPlus, Check, CircleAlert, ExternalLink, History, Search, Star, Trash2, TriangleAlert, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../_ui/dialog";
 import { Button } from "../_ui/button";
 import { Input } from "../_ui/input";
@@ -13,10 +13,12 @@ import { Textarea } from "../_ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../_ui/tabs";
 import { SEG_TAB, SEG_TABS, TB, FIELD } from "../_ui/toolbar.ts";
 import { formatGeneList, MAX_GENE_SYMBOLS, type GeneTrackSpec } from "../../lib/gene-tracks.ts";
-import { checkGeneQuery, replaceSymbol, OQL_HELP, OQL_REFUSED, type GeneQueryMode, type QueryCheck } from "../../lib/gene-query.ts";
+import { checkGeneQuery, replaceSymbol, OQL_DOC_URL, OQL_HELP, type GeneQueryMode, type QueryCheck } from "../../lib/gene-query.ts";
 import type { GeneCheck, GeneHit, GeneSetHit } from "../../lib/genes.ts";
 import { api } from "../lab/api.ts";
-import { useGeneLists, type GeneList } from "./gene-lists.ts";
+import { useGeneLists, useSideTab, type GeneList } from "./gene-lists.ts";
+import { legacyGeneValidation, legacyGeneProblem, removeSymbol, suggestionTip } from "../../lib/gene-validation.ts";
+import { isRefusedOql } from "../../lib/oql-parse.ts";
 import { cn } from "../../lib/cn";
 
 // ---- the catalog, asked once per symbol per page ----------------------------------------------
@@ -86,8 +88,10 @@ export interface GeneQueryDialogProps {
   max?: number;
   /** in "genes" mode, whether `[A B]` merged rows are taken (the oncoprint's) */
   groups?: boolean;
-  /** what the confirming button says, when it does more than apply the text ("Submit query") */
+  /** what the confirming button says, when it does more than apply the text ("Submit Query") */
   applyLabel?: string;
+  /** what the form above refuses of the query as typed (one study's OQL naming data it lacks), said before Submit */
+  refuse?: (entries: string[]) => string | null;
 }
 
 export function GeneQueryDialog(p: GeneQueryDialogProps) {
@@ -97,6 +101,9 @@ export function GeneQueryDialog(p: GeneQueryDialogProps) {
     </Dialog>
   );
 }
+
+/** what cBioPortal's query page says in its empty gene box (GeneSetSelector, OQLTextArea) */
+export const PORTAL_GENES_PLACEHOLDER = "Enter HUGO Gene Symbols, Gene Aliases, or OQL";
 
 const PLACEHOLDER: Record<GeneQueryMode, string> = {
   oql: "KRAS: MUT\nBRAF: V600E\nCDKN2A: HOMDEL",
@@ -118,16 +125,18 @@ export interface GeneEditorStatus {
  * for a dialog (GeneQueryDialog) or a page that asks for genes in place (the homepage's query step).
  * It keeps the text being typed to itself and reports it, with what it says, through `onChange`.
  */
-export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, sideClass }: {
+export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, placeholder, portal = false }: {
   mode: GeneQueryMode;
+  /** the query page's: cBioPortal's line under the box and its words for what stops Submit (lib/gene-validation.ts) */
+  portal?: boolean;
+  /** what the empty box says (by default an example of the mode's syntax) */
+  placeholder?: string;
   /** the text it starts from */
   value: string;
   onChange?: (status: GeneEditorStatus) => void;
   /** ⌘/Ctrl+Enter, when the text can be used */
   onSubmit?: () => void;
   min?: number; max?: number; groups?: boolean;
-  /** the side panel's height limit (a dialog caps it to the window) */
-  sideClass?: string;
 }) {
   const [text, setText] = useState(value);
   const [q, setQ] = useState("");
@@ -158,14 +167,19 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
   const aliases = check.genes.map((g) => checks.get(g)).filter((c): c is GeneCheck => c?.status === "alias");
   const unknown = check.genes.map((g) => checks.get(g)).filter((c): c is GeneCheck => c?.status === "unknown");
   const entryErrors = check.entries.filter((e) => e.error);
+  // the query page says the symbols' and the OQL's problems in the portal's words, each once; an entry this engine refuses keeps its own
+  const legacy = portal ? legacyGeneValidation(check, checks, pending, !!checkError) : null;
+  const legacyProblem = legacy ? legacyGeneProblem(legacy) : null;
   const problems = [
     check.error,
     mode === "genes" && !groups && check.tracks?.some((t) => typeof t !== "string") ? "merged rows ([A B]) are the oncoprint's; list each gene on its own here" : null,
     mode === "genes" && !groups && check.tracks?.some((t) => typeof t === "string" && t.includes(":")) ? "a row's OQL (KRAS: AMP) is the oncoprint's; this view draws every alteration of its genes" : null,
-    ...entryErrors.map((e) => e.text + " — " + e.error),
-    ...unknown.map((c) => c.symbol + " is not a gene symbol"),
-    ...aliases.map((c) => c.symbol + " is an alias of " + c.hugo!.join(" / ")),
-    !check.genes.length ? "enter at least " + (min === 1 ? "one gene" : min + " genes") : null,
+    ...entryErrors.filter((e) => !legacy || isRefusedOql(e.error!)).map((e) => e.text + " — " + e.error),
+    ...(legacy ? [legacyProblem] : [
+      ...unknown.map((c) => c.symbol + " is not a gene symbol"),
+      ...aliases.map((c) => c.symbol + " is an alias of " + c.hugo!.join(" / ")),
+      !check.genes.length ? "enter at least " + (min === 1 ? "one gene" : min + " genes") : null,
+    ]),
     check.genes.length && check.genes.length < min ? "this takes at least " + min + " genes; there are " + check.genes.length : null,
     check.genes.length > max ? "this takes at most " + max + " genes; there are " + check.genes.length : null,
   ].filter(Boolean) as string[];
@@ -173,6 +187,11 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
   const fixAll = () => setText((t) => aliases.reduce((acc, c) => c.hugo!.length === 1 ? replaceSymbol(acc, c.symbol, c.hugo![0]) : acc, t));
 
   const mine = (l: GeneList) => l.mode === mode;
+  // the side panel opens on the tab the reader had open last time; before they have chosen one, on their lists if they have any, else the help
+  const [lastTab, rememberTab] = useSideTab();
+  const [firstTab] = useState(() => lists.recent.some(mine) || lists.saved.some(mine) ? "recent" : "help");
+  const [pickedTab, setPickedTab] = useState<string | null>(null);
+  const tab = pickedTab ?? lastTab ?? firstTab;
 
   useEffect(() => { onChange?.({ text, check, problems, pending, blocked }); }, [text, check, problems.join("\n"), pending]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -213,7 +232,7 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
             {setError && <p className="m-0 text-sm text-destructive">{setError}</p>}
             <Textarea ref={area} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} rows={6}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked) onSubmit?.(); }}
-              aria-label={mode === "oql" ? "OQL query" : "gene list"} placeholder={PLACEHOLDER[mode] + (groups ? " [\"RTK\" EGFR ERBB2 MET]" : "")}
+              aria-label={mode === "oql" ? "OQL query" : "gene list"} placeholder={placeholder ?? PLACEHOLDER[mode] + (groups ? " [\"RTK\" EGFR ERBB2 MET]" : "")}
               className="min-h-36 bg-paper font-mono text-md md:text-md" />
             {/* every entry as it reads */}
             <div className="rounded-md border" aria-live="polite">
@@ -226,16 +245,17 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                   <Button variant="link" size="inline" className="ml-auto" onClick={fixAll}>use the official symbols</Button>
                 )}
               </div>
-              <ul className="m-0 max-h-48 list-none overflow-y-auto p-0">
+              <ul className="m-0 max-h-48 list-none overflow-y-auto p-0" data-test="geneCheck">
                 {check.error && <li className="flex gap-2 px-2.5 py-1 text-sm text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" />{check.error}</li>}
                 {!check.entries.length && !check.error && <li className="px-2.5 py-1.5 text-sm text-muted-foreground">nothing entered yet</li>}
                 {check.entries.map((e, i) => {
                   const cs = e.genes.map((g) => checks.get(g));
-                  const bad = e.error || cs.some((c) => c?.status === "unknown");
+                  const missing = cs.filter((c): c is GeneCheck => c?.status === "unknown");
+                  const bad = e.error || missing.length > 0;
                   const alias = cs.find((c) => c?.status === "alias");
                   const wait = cs.some((c) => !c);
                   return (
-                    <li key={i} className="flex items-baseline gap-2 border-b px-2.5 py-1 text-sm last:border-b-0">
+                    <li key={i} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b px-2.5 py-1 text-sm last:border-b-0">
                       {bad ? <CircleAlert className="size-3.5 shrink-0 translate-y-0.5 text-destructive" aria-label="problem" />
                         : alias ? <TriangleAlert className="size-3.5 shrink-0 translate-y-0.5 text-mark" aria-label="alias" />
                         : wait ? <span className="spinner shrink-0" />
@@ -243,11 +263,27 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                       <code className="shrink-0 font-mono text-md">{e.text}</code>
                       <span className={cn("min-w-0", bad ? "text-destructive" : "text-muted-foreground")}>
                         {e.error ? e.error
-                          : cs.filter((c) => c?.status === "unknown").length ? cs.filter((c) => c?.status === "unknown").map((c) => c!.symbol).join(", ") + " is not a gene symbol"
-                          : alias ? <>alias of {alias.hugo!.map((h, k) => <span key={h}>{k ? " / " : ""}
-                              <Button variant="link" size="inline" className="font-mono" onClick={() => setText((t) => replaceSymbol(t, alias.symbol, h))}>{h}</Button></span>)} — click to use it</>
+                          : missing.length ? missing.map((c) => c.symbol).join(", ") + (missing.length === 1 ? " is not a gene symbol" : " are not gene symbols")
+                          : alias ? (alias.hugo!.length === 1 ? "alias of " + alias.hugo![0] : "ambiguous: may stand for " + alias.hugo!.join(", "))
                           : e.meaning}
                       </span>
+                      {/* a quick fix on the row itself: a symbol not found is removed, an alias replaced by the official symbol picked */}
+                      {!e.error && (missing.length > 0 || alias) && (
+                        <span className="ml-auto flex shrink-0 flex-wrap gap-1">
+                          {missing.map((c) => (
+                            <Button key={c.symbol} variant="outline" size="xs" className="font-mono" aria-label={"Remove " + c.symbol}
+                              data-tip={suggestionTip({ alias: c.symbol, genes: [] })} onClick={() => setText((t) => removeSymbol(t, c.symbol))}>
+                              <Trash2 />{c.symbol}
+                            </Button>
+                          ))}
+                          {!missing.length && alias && alias.hugo!.map((h) => (
+                            <Button key={h} variant="outline" size="xs" className="font-mono" aria-label={"Use " + h + " for " + alias.symbol}
+                              data-tip={suggestionTip({ alias: alias.symbol, genes: alias.hugo! })} onClick={() => setText((t) => replaceSymbol(t, alias.symbol, h))}>
+                              <Check />{h}
+                            </Button>
+                          ))}
+                        </span>
+                      )}
                     </li>
                   );
                 })}
@@ -264,21 +300,23 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
             </div>
           </div>
           {/* ---- lists and help ---- */}
-          <Tabs defaultValue={lists.recent.some(mine) || lists.saved.some(mine) ? "recent" : "help"} className="min-w-0 gap-2.5">
+          {/* as tall as the query beside it, never taller (it once ran past it and left a gap under "Save list…"): what it holds scrolls */}
+          <div className="relative h-72 min-w-0 md:h-auto">
+          <Tabs value={tab} onValueChange={(t) => { setPickedTab(t); rememberTab(t); }} className="absolute inset-0 min-w-0 gap-2.5">
             <TabsList className={SEG_TABS} aria-label="gene lists and help">
               <TabsTrigger value="recent" className={SEG_TAB}><History />Recent</TabsTrigger>
               <TabsTrigger value="saved" className={SEG_TAB}><Star />Saved</TabsTrigger>
-              <TabsTrigger value="help" className={SEG_TAB}>{mode === "oql" ? "OQL help" : "Syntax"}</TabsTrigger>
+              <TabsTrigger value="help" className={SEG_TAB}>{mode === "oql" ? "Examples" : "Syntax"}</TabsTrigger>
             </TabsList>
-            <TabsContent value="recent" className={cn("m-0 overflow-y-auto pr-1", sideClass)}>
+            <TabsContent value="recent" className="m-0 min-h-0 flex-1 overflow-y-auto pr-1">
               <ListOf items={lists.recent.filter(mine)} empty="Queries you apply are kept here, in this browser." onUse={setText}
                 onRemove={(l) => lists.forget(l.at)} />
             </TabsContent>
-            <TabsContent value="saved" className={cn("m-0 overflow-y-auto pr-1", sideClass)}>
+            <TabsContent value="saved" className="m-0 min-h-0 flex-1 overflow-y-auto pr-1">
               <ListOf items={lists.saved.filter(mine)} empty="Save a query you will reuse — “Save list…” below. Saved in this browser." onUse={setText}
                 onRemove={(l) => lists.unsave(l.name!)} />
             </TabsContent>
-            <TabsContent value="help" className={cn("m-0 overflow-y-auto pr-1", sideClass)}>
+            <TabsContent value="help" className="m-0 min-h-0 flex-1 overflow-y-auto pr-1">
               {mode === "oql" ? (
                 <div className="flex flex-col gap-1">
                   {OQL_HELP.map((h) => (
@@ -288,7 +326,6 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                       <span className="block text-xs text-muted-foreground">{h.means}</span>
                     </button>
                   ))}
-                  <p className="mt-1.5 mb-0 text-xs text-muted-foreground">Entries on separate lines (or split by “;” or “,”) are alternatives: a patient is altered if any of them matches. {OQL_REFUSED}</p>
                 </div>
               ) : (
                 <div className="flex flex-col gap-2 text-sm text-muted-foreground">
@@ -298,20 +335,24 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                 </div>
               )}
             </TabsContent>
+            {/* with no step heading to carry it (the portal's form has one), the hint is a line under whichever tab is open */}
+            {mode === "oql" && !portal && <OqlDocLink className="shrink-0 px-1.5" />}
           </Tabs>
+          </div>
         </div>
     </div>
   );
 }
 
-function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply, min = 1, max = 30, groups = false, applyLabel = "Apply", above, blockers = [], waiting = false }: GeneQueryDialogProps) {
+function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply, min = 1, max = 30, groups = false, applyLabel = "Apply", above, blockers = [], waiting = false, refuse }: GeneQueryDialogProps) {
   const lists = useGeneLists();
   const [status, setStatus] = useState<GeneEditorStatus | null>(null);
   const [applying, setApplying] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const problems = [...blockers, ...(status?.problems || [])];
-  const blocked = !status || status.blocked || blockers.length > 0 || waiting || applying;
-  const how = mode === "oql" ? "One gene per line, optionally with what counts as altered in it (OQL)." : "Gene symbols separated by spaces" + (groups ? "; [A B] draws A and B as one row." : ".");
+  const refused = status && refuse ? refuse(status.check.entries.map((e) => e.text)) : null;
+  const problems = [...blockers, ...(refused ? [refused] : []), ...(status?.problems || [])];
+  const blocked = !status || status.blocked || blockers.length > 0 || !!refused || waiting || applying;
+  const how = mode === "oql" ? "One gene per line, optionally followed by alterations using OQL, e.g. KRAS: MUT." : "Gene symbols separated by spaces" + (groups ? "; [A B] draws A and B as one row." : ".");
   // with the form above, the genes are its last step and say how to write them there
   const about = above ? description || "" : description ?? how;
   const apply = () => {
@@ -326,7 +367,7 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
   };
   const why = applying ? applyLabel.toLowerCase() + "…" : waiting ? "waiting for the form to load" : status?.pending ? "waiting for the symbols to be checked" : problems.join("\n");
   return (
-    <DialogContent data-tw className={cn("gene-query-dialog top-[6vh] max-h-[88vh] translate-y-0 overflow-y-auto sm:max-w-4xl", above ? "gap-3" : "gap-4")} {...(about ? {} : { "aria-describedby": undefined })}>
+    <DialogContent data-tw className={cn("gene-query-dialog top-[6vh] max-h-[88vh] translate-y-0 overflow-y-auto", above ? "gap-3 sm:max-w-6xl" : "gap-4 sm:max-w-4xl")} {...(about ? {} : { "aria-describedby": undefined })}>
       <DialogHeader>
         <DialogTitle className="text-lg">{title}</DialogTitle>
         {about && <DialogDescription className="text-md">{about}</DialogDescription>}
@@ -334,9 +375,11 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
       {above}
       {(() => {
         const editor = <GeneQueryEditor mode={mode} value={value} min={min} max={max} groups={groups} onChange={setStatus} onSubmit={apply}
-          sideClass="max-h-[max(10rem,calc(88vh-15rem))]" />;
-        // with the form above, the genes are its third step, in a well of their own like the others
-        return above ? <section className={cn(STEP_WELL, "gap-2")}><StepHeading n={3} label="Enter Genes:" hint={how} />{editor}</section> : editor;
+          placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
+        // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
+        return above ? <section className={cn(STEP_WELL, "gap-2")}>
+          <StepHeading n={3} label="Enter Genes:" hint={how} aside={mode === "oql" ? <OqlDocLink /> : undefined} />
+          {editor}</section> : editor;
       })()}
       <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 items-center gap-2 border-t bg-card px-6 py-3">
         {failed
@@ -353,8 +396,17 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
   );
 }
 
-/** a step of the query form: a well of its own, so the steps read apart */
-export const STEP_WELL = "flex flex-col gap-1.5 rounded-lg border bg-[var(--page)] px-3.5 py-3";
+/** the portal's hint (GeneSetSelector): where to learn OQL beyond the examples; on the form's "Enter Genes" heading, else under the editor's side panel */
+function OqlDocLink({ className }: { className?: string }) {
+  return (
+    <a href={OQL_DOC_URL} target="_blank" rel="noreferrer" className={cn("text-sm text-link underline", className)}>
+      Learn Onco Query Language (OQL) <ExternalLink className="inline size-3 align-[-0.1em]" aria-hidden="true" />
+    </a>
+  );
+}
+
+/** a step of the query form: a well of its own, so the steps read apart (`query-step`: its tone in the portal's look, app/globals.css) */
+export const STEP_WELL = "query-step flex flex-col gap-1.5 rounded-lg border bg-[var(--page)] px-3.5 py-3";
 
 /** a numbered step of the query form: its number, its label, a spinner while it loads, a hint under it */
 export function StepHeading({ n, label, loading, hint, aside }: { n: number; label: string; loading?: boolean; hint?: string; aside?: React.ReactNode }) {

@@ -4,6 +4,7 @@
 // molecular profiles across a result's studies. While a key changes the previous answer stays
 // on screen, with the query's fetching state saying it is being replaced.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { Typed } from "../../lib/data-type-filter.ts";
 import type { AnalysisResult } from "../../lib/types.ts";
 import type { StudyAccess } from "../../lib/view-coverage.ts";
 import { api } from "./api.ts";
@@ -16,6 +17,12 @@ export type StudyInfo = {
   caps?: Record<string, boolean>; oncokb?: boolean; instance?: string; instanceLabel?: string;
   /** how this deployment reaches it, for which views can be drawn (lib/view-coverage.ts) */
   access?: StudyAccess;
+  /** its PubMed ids (comma-separated), when it records any */
+  pmid?: string | null;
+  /** its description (HTML), when it records one */
+  description?: string | null;
+  /** its counts for the query page's Data type filter (lib/data-type-filter.ts) */
+  dataTypes?: Typed["dataTypes"];
 };
 export type TrackAttrs = {
   key: string;

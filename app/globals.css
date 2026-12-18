@@ -1909,3 +1909,38 @@ td.camp-links { flex-direction: column; align-items: flex-start; gap: var(--s1);
 .generow.ghead .gfilter { width: 0.65rem; height: 0.65rem; color: var(--line); }
 .generow.ghead .gfilter.on { color: var(--ink); }
 .generow.applied { background: var(--accent-soft); }
+
+/* cBioPortal's look, on the homepage (HomePage sets data-look on <html> while it shows). From the
+   legacy frontend's variables.scss and global.scss (Bootstrap 3 on $brand-primary #3786c2, Helvetica
+   Neue in #333 on white, headings #3786c2, $lightBlue) and query/styles.scss (the
+   selector boxes, the cancer type list). The portal has no dark scheme; the dark side of each
+   light-dark() pair is cBioLab's dark palette in the portal's blue (#518 design review: dark mode
+   stays). The tokens carry it to every control drawn from them, the dialogs portalled to <body> too.
+   Outside any layer, so it outranks the components' own utility classes on this page alone. */
+:root[data-look=portal] {
+  --page: light-dark(#fff, #0e1418); --paper: light-dark(#fff, #12181c); --card: light-dark(#fff, #171f24);
+  --ink: light-dark(#333, #e4eaee); --muted: light-dark(#777, #93a3ad);
+  --accent: light-dark(#3786c2, #5ba3dc); --accent-ink: light-dark(#3786c2, #8cc2ec); --on-accent: light-dark(#fff, #0d1417);
+  --line: light-dark(#ddd, #2a353c);
+  --portal-light-blue: light-dark(#f1f6fe, #15232f);
+  --portal-type-ink: light-dark(#043852, #cfe3f2); --portal-type-hover: light-dark(#deeaf3, #1d3242);
+  --portal-type-rule: light-dark(rgb(222, 233, 241), #22364a); --portal-type-top: light-dark(rgb(243, 248, 251), #1a2b38);
+  --portal-well: light-dark(#f5f5f5, #12181c);
+}
+:root[data-look=portal] body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+:root[data-look=portal] main h2 { color: var(--accent-ink); font-size: 18px; }
+:root[data-look=portal] .query-box { border-radius: 2px; box-shadow: 0 0 1px light-dark(#e9e9e9, #000); }
+:root[data-look=portal] .query-box > .sticky { border-radius: 0 0 2px 2px; }
+/* the query form's steps: the page is white here, as the card is, so a well takes Bootstrap 3's own well grey */
+:root[data-look=portal] .query-step { background: var(--portal-well); }
+:root[data-look=portal] .cancertypes { background: var(--portal-light-blue); padding: 0; }
+:root[data-look=portal] .cancertypes button {
+  align-items: center; padding: 8px 10px; border-radius: 0; font-weight: 400; color: var(--portal-type-ink); background: transparent;
+  border-bottom: 1px solid var(--portal-type-rule); border-top: 1px solid var(--portal-type-top);
+}
+:root[data-look=portal] .cancertypes button:hover { color: var(--ink); background: var(--portal-type-hover); }
+:root[data-look=portal] .cancertypes button[aria-pressed=true] { background: rgba(143, 189, 212, 0.42); }
+:root[data-look=portal] .cancertypes .typecount {
+  width: 25px; text-align: center; color: inherit; background: var(--portal-type-rule); border-radius: 2px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1); font: 400 10px/19px "Helvetica Neue", Helvetica, Arial, sans-serif;
+}

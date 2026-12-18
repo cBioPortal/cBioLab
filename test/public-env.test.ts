@@ -7,8 +7,15 @@ import { parseExamplesUrl } from "../lib/site.ts";
 
 test("unset PUBLIC_ENV exposes the default names only", () => {
   assert.deepEqual(publicEnvNames(undefined), DEFAULT_PUBLIC_ENV);
-  assert.deepEqual(publicEnv({ EXAMPLES_URL: "https://cbiolab.vercel.app", CLICKHOUSE_PASSWORD: "x", PORTAL_URL: "p" }),
+  assert.deepEqual(publicEnv({ EXAMPLES_URL: "https://cbiolab.vercel.app", CLICKHOUSE_PASSWORD: "x", CLICKHOUSE_URL: "u" }),
     { EXAMPLES_URL: "https://cbiolab.vercel.app" });
+});
+
+test("the default public names include PORTAL_URL and HOMEPAGE_BLURB, which the homepage's portal frame reads", () => {
+  assert.ok(DEFAULT_PUBLIC_ENV.includes("PORTAL_URL"));
+  assert.ok(DEFAULT_PUBLIC_ENV.includes("HOMEPAGE_BLURB"));
+  assert.deepEqual(publicEnv({ PORTAL_URL: "https://genie.cbioportal.org", HOMEPAGE_BLURB: "Hello.", CLICKHOUSE_URL: "u" }),
+    { PORTAL_URL: "https://genie.cbioportal.org", HOMEPAGE_BLURB: "Hello." });
 });
 
 test("PUBLIC_ENV names exactly what is sent, and leaves out what is unset", () => {
@@ -29,4 +36,9 @@ test("EXAMPLES_URL is an http(s) URL without a trailing slash, or nothing", () =
   assert.equal(parseExamplesUrl("https://example.org/lab-root/"), "https://example.org/lab-root");
   assert.throws(() => parseExamplesUrl("ftp://x"), /http\(s\)/);
   assert.throws(() => parseExamplesUrl("cbiolab"), /not a URL/);
+});
+
+test("the default public names include EXAMPLE_STUDY_QUERIES, which the homepage's study search reads", () => {
+  assert.ok(DEFAULT_PUBLIC_ENV.includes("EXAMPLE_STUDY_QUERIES"));
+  assert.deepEqual(publicEnv({ EXAMPLE_STUDY_QUERIES: "breast\ntcga", CLICKHOUSE_URL: "u" }), { EXAMPLE_STUDY_QUERIES: "breast\ntcga" });
 });

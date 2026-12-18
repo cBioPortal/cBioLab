@@ -183,6 +183,7 @@ checks assert rather than whatever a real warehouse happens to contain:
   second row at one locus, a DNP and an insertion, a lowercase allele, germline and UNCALLED rows,
   ref = alt), each on a gene the patient already had mutated, for `check:oncoprint-spectrum`.
 - **A case list of three samples** (`cbiolab_peer_fixture_subset`: both samples of `FX-P01` and one of `FX-P02`) beside the importer's standard lists, which hold every sample, for `check:case-lists`: a list counted in samples, not patients, and one a filter can empty.
+  The same lists and the treatment timeline are what `check:data-types` counts: the query page's Data type filter reads Mutations and CNA from the `_sequenced` and `_cna` lists (not `_cnaseq`), nothing for the data the fixture lacks, and Treatment as the patients with a Treatment event.
 - **OncoKB calls** for its variants (`test/fixtures/peer-oncokb.tsv`, a hand-written subset of
   OncoKB's public calls; some variants are left unannotated). A peer annotates with its caller's pin,
   so they are stored under the version the app pins (`ONCOKB_PIN`, else the warehouse's latest) and

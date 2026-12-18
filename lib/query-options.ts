@@ -154,6 +154,19 @@ export function readThreshold(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * One study's query naming an alteration the study has no profile of, refused in the portal's words
+ * and in its order (QueryStore.submitError: the single-study checks, MUT, FUSION, CNA, EXP, PROT;
+ * "for" the study for the first two, "in" it for the rest, as it writes them).
+ */
+const MISSING_FOR_OQL: [ProfileKind, string][] = [
+  ["mut", "Mutation data query specified in OQL, but no mutation profile is available for the selected study."],
+  ["sv", "Structural variant data query specified in OQL, but no structural variant profile is available for the selected study."],
+  ["cna", "CNA data query specified in OQL, but no CNA profile is available in the selected study."],
+  ["mrna", "mRNA expression data query specified in OQL, but no mRNA profile is available in the selected study."],
+  ["prot", "Protein level data query specified in OQL, but no protein level profile is available in the selected study."],
+];
+
 /** what the options make of the query: the entries as the document asks for them, the EXP / PROT profiles, and anything that stops them */
 export interface ResolvedQuery {
   /** each entry with a bare gene given the default alterations (unchanged when the defaults are "any alteration") */
@@ -185,6 +198,11 @@ export function resolveQuery(o: QueryOptions | null, entries: string[], studies:
   if (!chosen.length) return { entries };
   const several = chosen.filter((k) => o.profiles[k] === EVERY_STUDY);
   if (studies === 1 && several.length) return { entries, error: "a profile choice of \"each study's\" is for several studies; this query has one" };
+  if (studies === 1) {
+    const typed = kindsInQuery(entries);
+    const missing = MISSING_FOR_OQL.find(([k]) => typed.has(k) && !held.has(k));
+    if (missing) return { entries, error: missing[1] };
+  }
   if (studies > 1) {
     const expr: ProfileKind[] = chosen.filter((k) => k === "mrna" || k === "prot");
     const one = chosen.filter((k) => !expr.includes(k) && o.profiles[k] !== EVERY_STUDY);
@@ -409,6 +427,20 @@ export function parseCaseIds(text: string, studies: string[], level: "sample" | 
     } else return { error: "Input error for entity: " + t + "." };
   }
   return { ids: [...new Set(ids)] };
+}
+
+/**
+ * The portal's error for ids of a user-defined case list that name no case (QueryStore
+ * invokeCustomCaseSetLater): the examples the id-set store returns, as "study:id" — the id alone when one study is queried,
+ * "(study, id)" when several are — and how many more.
+ */
+export function unmatchedCaseIdsError(examples: string[], unmatched: number, studies: string[], level: "sample" | "patient"): string {
+  const shown = examples.map((x) => (studies.length === 1 ? x.replace(studies[0] + ":", "") : "(" + x.split(":").join(", ") + ")"));
+  const more = unmatched > shown.length ? " and " + (unmatched - shown.length) + " more" : "";
+  const s = unmatched > 1 ? "s" : "";
+  return studies.length === 1
+    ? "Invalid " + level + s + " for the selected cancer study: " + shown.join(", ") + more
+    : "Invalid (study, " + level + ") pair" + s + ": " + shown.join(", ") + more;
 }
 
 // ---- the link --------------------------------------------------------------------------------

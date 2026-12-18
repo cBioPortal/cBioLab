@@ -38,6 +38,9 @@ const REJECT: Record<string, string> = {
   SOMATIC: "SOMATIC modifier is not supported (all stored mutations are somatic/unknown)"
 };
 
+/** whether a parse error is one of the refusals above (OQL the portal reads, but this engine cannot answer), not a malformed query */
+export const isRefusedOql = (message: string): boolean => Object.values(REJECT).some((m) => message.includes(m));
+
 /** what separates one OQL statement from the next: a semicolon, a new line or a comma */
 export const OQL_SEPARATOR = /[;\n,]/;
 /** a query's statements as typed, trimmed, empty ones dropped */

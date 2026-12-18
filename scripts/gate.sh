@@ -145,6 +145,7 @@ warehouse_checks() (
   phase "Results tabs' OQL"         && npm run check:results-oql 2>&1 | summary grep -E "^FAIL|results OQL checks passed|FAILED"
   phase "study view density"         && npm run check:density 2>&1 | summary grep -E "^FAIL|all passed|failure"
   phase "study view case lists"      && npm run check:case-lists 2>&1 | summary grep -E "^FAIL|all case-list checks passed|FAILED"
+  phase "query page data type counts" && npm run check:data-types 2>&1 | summary grep -E "^FAIL|all data type checks passed|FAILED"
   phase "study view conflicting levels" && npm run check:conflicting-levels 2>&1 | summary grep -E "^FAIL|all conflicting-level checks passed|FAILED"
   phase "study view chart freq"      && npm run check:chart-freq 2>&1 | summary grep -E "^FAIL|all passed|failure"
   phase "study view gene panels"     && npm run check:gene-panels 2>&1 | summary grep -E "^FAIL|all .*passed|failure"
@@ -167,6 +168,10 @@ e2e() {
   (DATABASE_URL= SUPABASE_DB_URL= npm start -- -p $PORT >/tmp/gate-server-$PORT.log 2>&1 &)
   for _ in $(seq 1 40); do curl -sf -o /dev/null --max-time 5 "http://127.0.0.1:$PORT/lab" && break; sleep 3; done
   set +e; E2E_PORT=$PORT E2E_LOGIN_EMAIL=e2e@gate.test node e2e.cjs; RC=$?; set -e
+  # the homepage's query page in cBioPortal's words (issue #518), on the same server
+  phase "e2e: the query page in cBioPortal's words"
+  set +e; E2E_PORT=$PORT node scripts/e2e-query-pages.cjs; QRC=$?; set -e
+  [ $RC -eq 0 ] && RC=$QRC
   fuser -k $PORT/tcp >/dev/null 2>&1 || true
   # Patient-level federation: the same build restarted with its second database (the fixture study)
   # served to itself as a simulated peer through its own federation API (lib/loopback-peer.ts), both

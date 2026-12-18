@@ -52,6 +52,8 @@ async function main() {
   for (const scheme of ["light", "dark"]) {
     if (only.size && (scheme === "dark" || !LIGHT_AREAS.some(want))) continue;
     const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width: 1360, height: 900 } });
+    // these areas walk cBioLab's own pages by its header's links, which show with labs on (lib/labs.ts)
+    await ctx.addInitScript(() => { try { localStorage.setItem("cbiolab-labs", "on"); } catch { /* about:blank has no storage */ } });
     if (LOGIN) {
       const r = await signIn(ctx);
       ok("signs in (" + scheme + ")", r.ok(), "HTTP " + r.status());

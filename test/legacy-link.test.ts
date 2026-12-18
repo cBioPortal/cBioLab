@@ -70,7 +70,8 @@ describe("the Results page on cBioPortal", () => {
     assert.equal(href(one({ kind: "caseList", id: "brca_tcga_cnaseq" } as Clause)).searchParams.get("case_set_id"), "brca_tcga_cnaseq");
     const u = href(one({ kind: "sampleList", ids: ["a:S1", "b:S2"] } as Clause, ["a", "b"]));
     assert.equal(u.searchParams.get("case_ids"), "a:S1+b:S2");
-    assert.equal(u.searchParams.get("case_set_id"), null);
+    // beside case_ids, the portal's own link says case_set_id=-1, its User-defined Case List (QueryStoreUtils currentQueryParams)
+    assert.equal(u.searchParams.get("case_set_id"), "-1");
     assert.match(u.search, /case_ids=a%3AS1%2Bb%3AS2/);
   });
   test("the query page's profiles and case set travel as the portal's own parameters", () => {

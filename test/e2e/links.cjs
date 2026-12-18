@@ -40,6 +40,9 @@ async function copyLinkFrom(page, scope) {
 /** text deflate cannot shrink, so the link it is in really is long */
 const noise = (n) => require("node:crypto").randomBytes(n).toString("base64url").slice(0, n);
 
+/** the header's Copy link shows with labs on (lib/labs.ts), as a member of the team has it */
+const labsOn = (ctx) => ctx.addInitScript(() => { try { localStorage.setItem("cbiolab-labs", "on"); } catch { /* about:blank has no storage */ } });
+
 async function links({ browser, ok, BASE, LOGIN, signIn }) {
   const { encodeUrlJson, decodeUrlJson } = await import("../../lib/url-json.ts");
   const docOf = async (p) => JSON.parse(await p.locator("#docjson").inputValue());
@@ -130,7 +133,7 @@ async function links({ browser, ok, BASE, LOGIN, signIn }) {
   // A portal page past the limit is held and says so like the lab, and still draws from what it holds.
   {
     const steps = {};
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(); await labsOn(ctx);
     await linkMax(ctx, 400);
     const p = await ctx.newPage();
     try {
@@ -140,7 +143,8 @@ async function links({ browser, ok, BASE, LOGIN, signIn }) {
       await p.goto(BASE + "/portal/comparison?doc=" + encodeUrlJson(doc), { waitUntil: "domcontentloaded" });
       await p.getByText("Male held").first().waitFor({ timeout: 120000 });
       steps.drawn = true;
-      steps.copy = (await p.locator("header [data-copy-link]").count()) === 1;
+      // the header reads the labs choice once it is in the browser, so its Copy link comes a moment after the page
+      steps.copy = await p.locator("header [data-copy-link]").waitFor({ timeout: 30000 }).then(async () => (await p.locator("header [data-copy-link]").count()) === 1, () => false);
       // opening the page writes nothing; switching its tab writes its URL, which is past the limit
       const tabs = p.locator("[role=tablist]").first().locator("[role=tab]");
       await tabs.nth(1).click();
@@ -157,7 +161,7 @@ async function links({ browser, ok, BASE, LOGIN, signIn }) {
   // well under the limit too: anything long in it is stored.
   {
     const steps = {};
-    const ctx = await browser.newContext();
+    const ctx = await browser.newContext(); await labsOn(ctx);
     const p = await ctx.newPage();
     try {
       await p.goto(longUrl, { waitUntil: "domcontentloaded" });

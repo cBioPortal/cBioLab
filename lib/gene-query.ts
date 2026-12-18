@@ -110,6 +110,9 @@ export function replaceSymbol(text: string, symbol: string, by: string): string 
   return text.replace(new RegExp("(^|[\\s,;\\[\\n])" + esc + "(?=$|[\\s,;:\\]\\n])", "gim"), "$1" + by);
 }
 
+/** where the portal's query page sends a reader to learn OQL (its getOncoQueryDocUrl, "Hint: Learn Onco Query Language (OQL)") */
+export const OQL_DOC_URL = "https://docs.cbioportal.org/user-guide/by-page/#oql";
+
 /** OQL as this deployment answers it: one example per construct, with what it selects */
 export const OQL_HELP: { q: string; means: string }[] = [
   { q: "TP53", means: "any alteration in TP53" },
@@ -124,6 +127,3 @@ export const OQL_HELP: { q: string; means: string }[] = [
   { q: "KRAS: MUT_DRIVER AMP", means: "driver mutations, or amplification (space = or)" },
   { q: "BRCA2: TRUNC_(1400-)", means: "truncating mutations from position 1400 on; (a-b), (-b), * for wholly inside" },
 ];
-
-/** what the deployment refuses, and why — said up front so a pasted portal query is not a surprise */
-export const OQL_REFUSED = "Not answered here: GAIN and HETLOSS (only high-level copy number is stored), GERMLINE and SOMATIC (public studies are germline-stripped). Each is refused with that reason rather than approximated.";

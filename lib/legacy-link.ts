@@ -66,6 +66,9 @@ const RESULTS_DEFAULT = RESULTS_TABS["Oncoprint"], PATIENT_DEFAULT = PATIENT_TAB
 /** the longest link this builds; a query whose sample list would pass it is refused, not cut */
 export const LEGACY_URL_MAX = 8000;
 
+/** the portal's "User-defined Case List" (CUSTOM_CASE_LIST_ID), its case_set_id beside case_ids */
+const CUSTOM_CASE_LIST_ID = "-1";
+
 const enc = encodeURIComponent;
 const query = (p: [string, string][]) => p.map(([k, v]) => k + "=" + enc(v)).join("&");
 const host = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/+$/, "");
@@ -98,7 +101,7 @@ function cases(studies: string[], filters: Clause[]): { params: [string, string]
     return { params: [["case_set_id", id]] };
   }
   if (f.kind === "sampleList" && Array.isArray(f.ids) && !f.set && f.ids.every((s) => studies.includes(s.split(":")[0]) && s.includes(":")))
-    return { params: [["case_ids", f.ids.join("+")]] };
+    return { params: [["case_set_id", CUSTOM_CASE_LIST_ID], ["case_ids", f.ids.join("+")]] };
   return cant(f.kind === "caseList" ? "a case list across several studies" : f.kind === "sampleList" ? "a stored or cross-study sample list" : (f.kind || "a filter") + " filter");
 }
 

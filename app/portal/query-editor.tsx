@@ -7,7 +7,7 @@ import { useCallback, useState } from "react";
 import { GeneQueryDialog } from "../_genes/GeneQueryDialog.tsx";
 import type { Clause } from "../../lib/types";
 import { encodeParam, decodeParam } from "./page-doc.ts";
-import { readOptions, writeOptions, resolveQuery, queryLimitProblem, CUSTOM_CASE_SET, type QueryOptions } from "../../lib/query-options.ts";
+import { readOptions, writeOptions, resolveQuery, queryLimitProblem, unmatchedCaseIdsError, CUSTOM_CASE_SET, type QueryOptions } from "../../lib/query-options.ts";
 import { QueryOptionsPanel, type QueryOptionsStatus } from "./query-options.tsx";
 import { usePublicEnv } from "../_env/public-env-context.tsx";
 import { queryProductLimit } from "../../lib/results-settings.ts";
@@ -60,13 +60,7 @@ async function saveCaseIds(studies: string[], ids: string[], level: "sample" | "
   const j = await r.json().catch(() => ({ error: "the case list could not be saved (" + r.status + ")" }));
   if (j.error) return "Error in custom case set: " + j.error;
   if (j.refused?.length) return "Error in custom case set: " + j.refused.map((x: { study: string; reason: string }) => x.study + " — " + x.reason).join("; ");
-  if (j.unmatched) {
-    const shown = (j.unmatchedExamples as string[]).map((x) => (studies.length === 1 ? x.replace(studies[0] + ":", "") : "(" + x.split(":").join(", ") + ")"));
-    const more = j.unmatched > shown.length ? " and " + (j.unmatched - shown.length) + " more" : "";
-    return studies.length === 1
-      ? "Invalid " + level + (j.unmatched > 1 ? "s" : "") + " for the selected cancer study: " + shown.join(", ") + more
-      : "Invalid (study, " + level + ") pair" + (j.unmatched > 1 ? "s" : "") + ": " + shown.join(", ") + more;
-  }
+  if (j.unmatched) return unmatchedCaseIdsError(j.unmatchedExamples, j.unmatched, studies, level);
   return { set: j.set.id, n: j.set.count };
 }
 
@@ -78,8 +72,9 @@ async function saveCaseIds(studies: string[], ids: string[], level: "sample" | "
  * (`options: false`), keeping the page's choice.
  */
 export function QueryGenesDialog({ target, names, onClose, options = true }: {
-  /** what to query; `query` is the text the dialog starts from (the Results page's own, when modifying); `title` replaces "Query …" */
-  target: (Omit<ResultsTarget, "query"> & { query?: string; title?: string }) | null;
+  /** what to query; `query` is the text the dialog starts from (the Results page's own, when modifying); `title` replaces "Query …";
+   *  `caseIds` a user-defined case list the form starts with (the Study View's hand-over, lib/legacy-submission.ts) */
+  target: (Omit<ResultsTarget, "query"> & { query?: string; title?: string; caseIds?: string }) | null;
   /** study names by id, for the title */
   names: Map<string, string>;
   onClose: () => void;
@@ -117,11 +112,12 @@ export function QueryGenesDialog({ target, names, onClose, options = true }: {
   };
   return (
     <GeneQueryDialog open={!!target} onOpenChange={(o) => { if (!o) { setChosen(null); onClose(); } }} mode="oql" value={target?.query || ""} max={RESULTS_MAX_GENES}
-      title={target?.title || "Query " + what} applyLabel="Submit query"
+      title={target?.title || "Query " + what} applyLabel="Submit Query"
       description={narrowed}
       above={options && target ? <QueryOptionsPanel studies={target.studies} filtered={target.filters.length > 0} initial={target.options || null}
-        exploreHref={exploreHref} onChange={onOptions} /> : undefined}
+        initialIds={target.caseIds} exploreHref={exploreHref} onChange={onOptions} /> : undefined}
       blockers={options ? chosen?.problems || [] : []} waiting={options && (!chosen || chosen.pending)}
+      refuse={options && chosen?.options && target ? (entries) => resolveQuery(chosen.options!, entries, target.studies.length, new Set(chosen.held), chosen.expression).error || null : undefined}
       onApply={(text, c) => submit(text, c.entries.map((e) => e.text), c.genes.length)} />
   );
 }
