@@ -5,7 +5,7 @@
 // browser has used or saved. `mode` decides what the text is: "oql" — each entry a gene and what
 // counts as altered in it — or "genes", cBioPortal's gene list, where `[A B]` is one merged row.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookmarkPlus, Check, CircleAlert, History, Search, Star, Trash2, TriangleAlert, X } from "lucide-react";
+import { BookmarkPlus, Check, CircleAlert, ExternalLink, History, Search, Star, Trash2, TriangleAlert, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../_ui/dialog";
 import { Button } from "../_ui/button";
 import { Input } from "../_ui/input";
@@ -13,10 +13,10 @@ import { Textarea } from "../_ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../_ui/tabs";
 import { SEG_TAB, SEG_TABS, TB, FIELD } from "../_ui/toolbar.ts";
 import { formatGeneList, MAX_GENE_SYMBOLS, type GeneTrackSpec } from "../../lib/gene-tracks.ts";
-import { checkGeneQuery, replaceSymbol, OQL_HELP, OQL_REFUSED, type GeneQueryMode, type QueryCheck } from "../../lib/gene-query.ts";
+import { checkGeneQuery, replaceSymbol, OQL_DOC_URL, OQL_HELP, type GeneQueryMode, type QueryCheck } from "../../lib/gene-query.ts";
 import type { GeneCheck, GeneHit, GeneSetHit } from "../../lib/genes.ts";
 import { api } from "../lab/api.ts";
-import { useGeneLists, type GeneList } from "./gene-lists.ts";
+import { useGeneLists, useSideTab, type GeneList } from "./gene-lists.ts";
 import { legacyGeneValidation, legacyGeneProblem, removeSymbol, suggestionTip } from "../../lib/gene-validation.ts";
 import { isRefusedOql } from "../../lib/oql-parse.ts";
 import { cn } from "../../lib/cn";
@@ -125,7 +125,7 @@ export interface GeneEditorStatus {
  * for a dialog (GeneQueryDialog) or a page that asks for genes in place (the homepage's query step).
  * It keeps the text being typed to itself and reports it, with what it says, through `onChange`.
  */
-export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, sideClass, placeholder, portal = false }: {
+export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max = 30, groups = false, placeholder, portal = false }: {
   mode: GeneQueryMode;
   /** the query page's: cBioPortal's line under the box and its words for what stops Submit (lib/gene-validation.ts) */
   portal?: boolean;
@@ -137,8 +137,6 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
   /** ⌘/Ctrl+Enter, when the text can be used */
   onSubmit?: () => void;
   min?: number; max?: number; groups?: boolean;
-  /** the side panel's height limit (a dialog caps it to the window) */
-  sideClass?: string;
 }) {
   const [text, setText] = useState(value);
   const [q, setQ] = useState("");
@@ -189,6 +187,11 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
   const fixAll = () => setText((t) => aliases.reduce((acc, c) => c.hugo!.length === 1 ? replaceSymbol(acc, c.symbol, c.hugo![0]) : acc, t));
 
   const mine = (l: GeneList) => l.mode === mode;
+  // the side panel opens on the tab the reader had open last time; before they have chosen one, on their lists if they have any, else the help
+  const [lastTab, rememberTab] = useSideTab();
+  const [firstTab] = useState(() => lists.recent.some(mine) || lists.saved.some(mine) ? "recent" : "help");
+  const [pickedTab, setPickedTab] = useState<string | null>(null);
+  const tab = pickedTab ?? lastTab ?? firstTab;
 
   useEffect(() => { onChange?.({ text, check, problems, pending, blocked }); }, [text, check, problems.join("\n"), pending]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -297,21 +300,23 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
             </div>
           </div>
           {/* ---- lists and help ---- */}
-          <Tabs defaultValue={lists.recent.some(mine) || lists.saved.some(mine) ? "recent" : "help"} className="min-w-0 gap-2.5">
+          {/* as tall as the query beside it, never taller (it once ran past it and left a gap under "Save list…"): what it holds scrolls */}
+          <div className="relative h-72 min-w-0 md:h-auto">
+          <Tabs value={tab} onValueChange={(t) => { setPickedTab(t); rememberTab(t); }} className="absolute inset-0 min-w-0 gap-2.5">
             <TabsList className={SEG_TABS} aria-label="gene lists and help">
               <TabsTrigger value="recent" className={SEG_TAB}><History />Recent</TabsTrigger>
               <TabsTrigger value="saved" className={SEG_TAB}><Star />Saved</TabsTrigger>
-              <TabsTrigger value="help" className={SEG_TAB}>{mode === "oql" ? "OQL help" : "Syntax"}</TabsTrigger>
+              <TabsTrigger value="help" className={SEG_TAB}>{mode === "oql" ? "Examples" : "Syntax"}</TabsTrigger>
             </TabsList>
-            <TabsContent value="recent" className={cn("m-0 overflow-y-auto pr-1", sideClass)}>
+            <TabsContent value="recent" className="m-0 min-h-0 flex-1 overflow-y-auto pr-1">
               <ListOf items={lists.recent.filter(mine)} empty="Queries you apply are kept here, in this browser." onUse={setText}
                 onRemove={(l) => lists.forget(l.at)} />
             </TabsContent>
-            <TabsContent value="saved" className={cn("m-0 overflow-y-auto pr-1", sideClass)}>
+            <TabsContent value="saved" className="m-0 min-h-0 flex-1 overflow-y-auto pr-1">
               <ListOf items={lists.saved.filter(mine)} empty="Save a query you will reuse — “Save list…” below. Saved in this browser." onUse={setText}
                 onRemove={(l) => lists.unsave(l.name!)} />
             </TabsContent>
-            <TabsContent value="help" className={cn("m-0 overflow-y-auto pr-1", sideClass)}>
+            <TabsContent value="help" className="m-0 min-h-0 flex-1 overflow-y-auto pr-1">
               {mode === "oql" ? (
                 <div className="flex flex-col gap-1">
                   {OQL_HELP.map((h) => (
@@ -321,7 +326,6 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                       <span className="block text-xs text-muted-foreground">{h.means}</span>
                     </button>
                   ))}
-                  <p className="mt-1.5 mb-0 text-xs text-muted-foreground">Entries on separate lines (or split by “;” or “,”) are alternatives: a patient is altered if any of them matches. {OQL_REFUSED}</p>
                 </div>
               ) : (
                 <div className="flex flex-col gap-2 text-sm text-muted-foreground">
@@ -331,7 +335,14 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                 </div>
               )}
             </TabsContent>
+            {/* the portal's hint, under whichever tab is open: where to learn OQL beyond these examples */}
+            {mode === "oql" && (
+              <a href={OQL_DOC_URL} target="_blank" rel="noreferrer" className="shrink-0 px-1.5 text-sm text-link underline">
+                Learn Onco Query Language (OQL) <ExternalLink className="inline size-3 align-[-0.1em]" aria-hidden="true" />
+              </a>
+            )}
           </Tabs>
+          </div>
         </div>
     </div>
   );
@@ -368,7 +379,7 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
       {above}
       {(() => {
         const editor = <GeneQueryEditor mode={mode} value={value} min={min} max={max} groups={groups} onChange={setStatus} onSubmit={apply}
-          sideClass="max-h-[max(10rem,calc(88vh-15rem))]" placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
+          placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
         // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
         return above ? <section className={cn(STEP_WELL, "gap-2")}>
           <StepHeading n={3} label="Enter Genes:" hint={how} />

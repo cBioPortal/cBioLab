@@ -46,3 +46,24 @@ export function useGeneLists() {
   const forget = useCallback((at: number) => { const s = read(); write({ ...s, recent: s.recent.filter((r) => r.at !== at) }); }, []);
   return { recent: store.recent, saved: store.saved, remember, save, unsave, forget };
 }
+
+// ---- the side panel's tab: the one the reader had open last time ------------------------------
+
+const TAB_KEY = "cbio-lab:gene-query-tab:v1";
+export type SideTab = "recent" | "saved" | "help";
+const isSideTab = (v: unknown): v is SideTab => v === "recent" || v === "saved" || v === "help";
+
+function readTab(): SideTab | null {
+  try { const v = window.localStorage.getItem(TAB_KEY); return isSideTab(v) ? v : null; } catch { return null; }
+}
+
+/** the tab the reader last opened (null until they have opened one), and a way to say they opened another */
+export function useSideTab(): [SideTab | null, (tab: string) => void] {
+  const tab = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, readTab, () => null);
+  const set = useCallback((next: string) => {
+    if (!isSideTab(next)) return;
+    try { window.localStorage.setItem(TAB_KEY, next); } catch { /* storage blocked: kept for this page only */ }
+    listeners.forEach((l) => l());
+  }, []);
+  return [tab, set];
+}
