@@ -352,7 +352,7 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
   const refused = status && refuse ? refuse(status.check.entries.map((e) => e.text)) : null;
   const problems = [...blockers, ...(refused ? [refused] : []), ...(status?.problems || [])];
   const blocked = !status || status.blocked || blockers.length > 0 || !!refused || waiting || applying;
-  const how = mode === "oql" ? "One gene per line, optionally with what counts as altered in it (OQL)." : "Gene symbols separated by spaces" + (groups ? "; [A B] draws A and B as one row." : ".");
+  const how = mode === "oql" ? "One gene per line, optionally followed by alterations using OQL, e.g. KRAS: MUT." : "Gene symbols separated by spaces" + (groups ? "; [A B] draws A and B as one row." : ".");
   // with the form above, the genes are its last step and say how to write them there
   const about = above ? description || "" : description ?? how;
   const apply = () => {
