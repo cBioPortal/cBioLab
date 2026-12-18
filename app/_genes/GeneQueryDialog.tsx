@@ -335,12 +335,8 @@ export function GeneQueryEditor({ mode, value, onChange, onSubmit, min = 1, max 
                 </div>
               )}
             </TabsContent>
-            {/* the portal's hint, under whichever tab is open: where to learn OQL beyond these examples */}
-            {mode === "oql" && (
-              <a href={OQL_DOC_URL} target="_blank" rel="noreferrer" className="shrink-0 px-1.5 text-sm text-link underline">
-                Learn Onco Query Language (OQL) <ExternalLink className="inline size-3 align-[-0.1em]" aria-hidden="true" />
-              </a>
-            )}
+            {/* with no step heading to carry it (the portal's form has one), the hint is a line under whichever tab is open */}
+            {mode === "oql" && !portal && <OqlDocLink className="shrink-0 px-1.5" />}
           </Tabs>
           </div>
         </div>
@@ -382,7 +378,7 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
           placeholder={above ? PORTAL_GENES_PLACEHOLDER : undefined} portal={!!above} />;
         // with the form above, the genes are its third step, in a well of their own like the others, with cBioPortal's words and its OQL hint
         return above ? <section className={cn(STEP_WELL, "gap-2")}>
-          <StepHeading n={3} label="Enter Genes:" hint={how} />
+          <StepHeading n={3} label="Enter Genes:" hint={how} aside={mode === "oql" ? <OqlDocLink /> : undefined} />
           {editor}</section> : editor;
       })()}
       <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 items-center gap-2 border-t bg-card px-6 py-3">
@@ -397,6 +393,15 @@ function GeneQueryBody({ onOpenChange, title, description, mode, value, onApply,
         </Button>
       </DialogFooter>
     </DialogContent>
+  );
+}
+
+/** the portal's hint (GeneSetSelector): where to learn OQL beyond the examples; on the form's "Enter Genes" heading, else under the editor's side panel */
+function OqlDocLink({ className }: { className?: string }) {
+  return (
+    <a href={OQL_DOC_URL} target="_blank" rel="noreferrer" className={cn("text-sm text-link underline", className)}>
+      Learn Onco Query Language (OQL) <ExternalLink className="inline size-3 align-[-0.1em]" aria-hidden="true" />
+    </a>
   );
 }
 
