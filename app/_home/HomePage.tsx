@@ -60,12 +60,12 @@ export function HomePage() {
   const blurb = homepageBlurb(env.HOMEPAGE_BLURB);
   return <>
     <SiteHeader page="choose studies, then explore them or query them by gene" current="studies" />
-    <main className="analysis-main">
+    <main className="analysis-main pb-4">
       {error && <p role="alert" className="error">{error}</p>}
       {unread}
       {blurb && <p data-tw className="homepage-blurb m-0 mb-3 text-md">{blurb}</p>}
       {/* started again once the hand-over is read, so the selection and the form start from it */}
-      <QueryFlow key={handed ? "handover" : "page"} initial={{ studies, filters: [], query: "", caseIds: handed?.caseIds }} onStudies={writeStudies}
+      <QueryFlow fill key={handed ? "handover" : "page"} initial={{ studies, filters: [], query: "", caseIds: handed?.caseIds }} onStudies={writeStudies}
         aboveList={isPublicPortal(base) ? <GenieNotice /> : undefined} />
     </main>
   </>;

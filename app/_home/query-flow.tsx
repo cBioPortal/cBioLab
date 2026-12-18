@@ -27,9 +27,12 @@ export const exploreHref = (studies: string[]): string => "/lab?" + new URLSearc
 const NO_STUDY = "Please select at least one study above";
 const HOMEPAGE_HELP = "https://docs.cbioportal.org/user-guide/by-page/#homepage";
 
+/** the card's height when it fills the window: the window less the header, the page's padding and the build stamp, never under the least that shows a few rows */
+const FILL_H = "flex h-[calc(100dvh-9rem)] min-h-[34rem] flex-col";
+
 const sameStudies = (a: string[], b: string[]) => a.length === b.length && a.every((s) => b.includes(s));
 
-export function QueryFlow({ initial, onStudies, explore = true, aboveList, className }: {
+export function QueryFlow({ initial, onStudies, explore = true, aboveList, fill = false, className }: {
   /** where it starts; `caseIds`: a user-defined case list the form starts with (the Study View's hand-over) */
   initial: ResultsTarget & { caseIds?: string };
   /** a notice above the study list (the portal's aboveStudyListBlurb: its AACR GENIE pointer) */
@@ -38,6 +41,8 @@ export function QueryFlow({ initial, onStudies, explore = true, aboveList, class
   explore?: boolean;
   /** the selection as it changes, for a page that keeps it in its URL */
   onStudies?: (ids: string[]) => void;
+  /** as tall as the window (never under FILL_H's minimum): the list and the cancer types scroll inside the card, the bar stays at its foot */
+  fill?: boolean;
   className?: string;
 }) {
   const { studies, loading, error, retry } = useStudyList();
@@ -62,7 +67,7 @@ export function QueryFlow({ initial, onStudies, explore = true, aboveList, class
   const same = sameStudies(chosen, started);
 
   return (
-    <section data-tw className={cn("query-box rounded-lg border bg-card px-4.5 py-4", className)} aria-label="choose studies">
+    <section data-tw className={cn("query-box rounded-lg border bg-card px-4.5 py-4", fill && FILL_H, className)} aria-label="choose studies">
       <QueryGenesDialog target={asking} names={names} onClose={() => setAsking(null)} />
       <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2.5">
         <h2 className="m-0 text-lg font-semibold">Select Studies for Visualization &amp; Analysis:</h2>
@@ -75,12 +80,12 @@ export function QueryFlow({ initial, onStudies, explore = true, aboveList, class
         </div>
       )}
       {aboveList}
-      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples" dataTypes allRows
-        actions={rowActions} />
+      <StudyChooser studies={studies} loading={loading} error={error} onRetry={retry} selected={chosen} onChange={choose} unit="samples" dataTypes allRows fill={fill}
+        className={fill ? "min-h-0 flex-1" : undefined} actions={rowActions} />
       <SelectedStudiesDialog open={showSelected} onClose={() => setShowSelected(false)} studies={studies} selected={chosen} onChange={choose}
         unit="samples" actions={rowActions} />
       {/* the count (once, under the list), on the left, the two ways on centred on the bar (a third, empty column balances the count) */}
-      <div className="sticky bottom-0 z-10 -mx-4.5 -mb-4 mt-4 grid grid-cols-1 items-center gap-2.5 rounded-b-lg border-t bg-card px-4.5 py-3 sm:grid-cols-[1fr_auto_1fr]">
+      <div className="sticky bottom-0 z-10 -mx-4.5 -mb-4 mt-4 grid shrink-0 grid-cols-1 items-center gap-2.5 rounded-b-lg border-t bg-card px-4.5 py-3 sm:grid-cols-[1fr_auto_1fr]">
         <span className="justify-self-center sm:justify-self-start"><SelectionStats studies={studies} selected={chosen} loading={loading} onClear={() => choose([])} onShow={() => setShowSelected(true)} /></span>
         <div className="flex flex-wrap justify-center gap-2.5">
           <Button className="querybygene" disabled={!!queryWhy} data-tip={queryWhy || "Continue to query configuration"}

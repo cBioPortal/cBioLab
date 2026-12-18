@@ -106,7 +106,7 @@ export interface SelectAll { checked: boolean | "indeterminate"; onChange: () =>
  * which act on that study alone. With `all` every row is drawn (cBioPortal's query page lists them
  * all); without, the STUDY_ROWS_SHOWN largest.
  */
-export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit = "patients", all = false }: {
+export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit = "patients", all = false, fill = false }: {
   hits: StudyInfo[];
   /** the count column: samples, written as cBioPortal's query page writes them (no separators), or patients */
   unit?: CountUnit;
@@ -115,10 +115,12 @@ export function StudyRows({ hits, selected, onToggle, selectAll, actions, unit =
   actions?: (id: string) => React.ReactNode;
   /** every row drawn, not only the STUDY_ROWS_SHOWN largest */
   all?: boolean;
+  /** the list takes the room its column has and scrolls inside it, in place of its own height cap */
+  fill?: boolean;
 }) {
   const row = (s: StudyInfo, key = s.id) => <StudyRow key={key} s={s} unit={unit} on={selected.includes(s.id)} onToggle={onToggle} actions={actions} />;
   return <>
-    <div className="scrollbox studylist">
+    <div className={cn("scrollbox studylist", fill && "max-h-none min-h-0 flex-1")}>
       {hits.length > 0 && (
         <div className="study-row study-head pb-2">
           {selectAll

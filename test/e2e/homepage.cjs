@@ -280,6 +280,30 @@ async function homepage({ browser, ok, BASE }) {
     ok("study list query: no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
     await ctx.close();
   }
+  // The study card fills the window (QueryFlow `fill`): the page itself does not scroll, the card ends where the build stamp
+  // starts, the list scrolls inside it, and the cancer types end where the list does (they once ran 30rem under a 22rem
+  // list and left a gap). Held at a tall and a short window; under the card's minimum height the page scrolls instead.
+  for (const vp of [{ width: 1400, height: 1000 }, { width: 1280, height: 720 }]) {
+    const name = "the homepage: the study card fills a " + vp.width + "x" + vp.height + " window, and the list and cancer types end together";
+    const ctx = await browser.newContext({ viewport: vp });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+      const m = await page.evaluate(() => {
+        const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; };
+        const list = document.querySelector(".studylist");
+        return { vh: innerHeight, docH: document.documentElement.scrollHeight, card: box("section[aria-label='choose studies']"), list: box(".studylist"), types: box(".cancertypes"),
+          scrolls: list.scrollHeight > list.clientHeight };
+      });
+      const gap = Math.abs(m.list.bottom - m.types.bottom);
+      ok(name, m.docH <= m.vh + 1 && m.card.bottom >= m.vh - 90 && gap <= 1 && m.scrolls,
+        "page " + m.docH + " of " + m.vh + " · card ends " + Math.round(m.card.bottom) + " · list ends " + Math.round(m.list.bottom) + ", types " + Math.round(m.types.bottom) + " · list scrolls " + m.scrolls);
+    } catch (e) {
+      ok(name, false, String(e.message).split("\n")[0].slice(0, 200));
+    }
+    await ctx.close();
+  }
 }
 
 module.exports = { homepage };

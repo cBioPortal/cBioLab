@@ -20,7 +20,7 @@ import { cn } from "../../lib/cn";
 
 const NO_CAPS = new Set<string>();
 
-export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, allRows = false, className }: {
+export function StudyChooser({ studies, loading, error, onRetry, selected, onChange, query, onQuery, caps, onCaps, actions, addAllLimit, unit, dataTypes = false, allRows = false, fill = false, className }: {
   studies: StudyInfo[];
   /** the study list is still loading: the chooser stands as a skeleton of itself */
   loading?: boolean;
@@ -39,6 +39,8 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
   dataTypes?: boolean;
   /** every row drawn, as cBioPortal's query page lists them all, in place of the largest STUDY_ROWS_SHOWN; the homepage's list, with cBioPortal's example queries beside its search */
   allRows?: boolean;
+  /** as tall as its container (which gives it a height): the list and the cancer types scroll inside it, in place of the list's own height cap */
+  fill?: boolean;
   className?: string;
 }) {
   const env = usePublicEnv();
@@ -66,12 +68,14 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
       {onRetry && <Button variant="link" size="inline" onClick={onRetry}>try again</Button>}
     </div>
   );
-  if (loading) return <StudyChooserSkeleton className={className} />;
+  if (loading) return <StudyChooserSkeleton className={cn(fill && "h-full overflow-hidden", className)} />;
   return (
-    <div data-tw className={cn("grid min-w-0 gap-x-6 gap-y-2.5 lg:grid-cols-[15rem_minmax(0,1fr)]", className)}>
-      <nav aria-label="cancer types" className="hidden min-w-0 lg:block">
+    <div data-tw className={cn("grid min-w-0 gap-x-6 gap-y-2.5 lg:grid-cols-[15rem_minmax(0,1fr)]", fill && "grid-rows-[minmax(0,1fr)]", className)}>
+      {/* the types are as tall as the list beside them (never taller, which left a gap under the list), and scroll */}
+      <nav aria-label="cancer types" className="relative hidden min-w-0 lg:block lg:min-h-80">
+        <div className="flex min-h-0 flex-col lg:absolute lg:inset-0">
         <div className="mb-1.5 text-sm font-semibold tracking-[0.12em] text-muted-foreground uppercase">Cancer types</div>
-        <ul className="cancertypes m-0 max-h-[30rem] list-none overflow-y-auto p-0 pr-1">
+        <ul className="cancertypes m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 pr-1">
           {[["All", studies.length] as [string, number], ...types].map(([t, n]) => {
             const on = t === "All" ? !type : type === t;
             return (
@@ -86,8 +90,9 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
             );
           })}
         </ul>
+        </div>
       </nav>
-      <div className="min-w-0">
+      <div className={cn("min-w-0", fill && "flex min-h-0 flex-col")}>
         <StudySearch query={q} onQuery={onQuery ?? setOwnQuery} caps={c} onCaps={onCaps ?? setOwnCaps} matches={hits.length} total={studies.length}
           filter={dataTypes ? <DataTypeFilter all={studies} shown={hits} checked={typesTicked} onChecked={setTypesTicked} /> : undefined}
           examples={allRows ? examples : undefined} />
@@ -115,7 +120,7 @@ export function StudyChooser({ studies, loading, error, onRetry, selected, onCha
           <Button variant="ghost" size="xs" className={CHIP} disabled={!selected.length} onClick={() => onChange([])}>clear selection</Button>
         </div>
         <StudyRows hits={hits} selected={selected} actions={actions} unit={unit}
-          all={allRows}
+          all={allRows} fill={fill}
           onToggle={(id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])}
           selectAll={{
             label: "Select all " + hits.length.toLocaleString() + " listed",
