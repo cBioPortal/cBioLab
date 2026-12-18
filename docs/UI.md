@@ -172,9 +172,13 @@ ask. These hold for every view kind, and for the chat/MCP figures that share its
   something is actually fetching (that is why the clinical-attribute catalog loads for any
   result, not only once a plot exists) and that failure clears it (`.finally`), or the spinner
   never stops. A failed lookup reads as unknown, never as "none" (`survivalEndpoints: null`).
-- **A disabled control says why** in its title — what it is waiting for, or what the data lacks
+- **A disabled control says why** in its `data-tip` — what it is waiting for, or what the data lacks
   ("genie_public has no survival data…"), never an instruction to go somewhere else to make it
-  work. The exception is an action that belongs to a *saved* analysis — editing a cohort, adding
+  work. The tip is found from the element under the pointer, so a disabled control never gets
+  `pointer-events: none` (`test/disabled-tips.test.ts`): that hides its tip and passes its click
+  to whatever is beneath it, such as the `<label>` of a study row it sits in. A disabled `<button>`
+  or `<input>` already receives no click, and Radix ignores selecting a disabled menu item; the
+  app's primitives (`app/_ui/`) show the state with `cursor: not-allowed` and half opacity. The exception is an action that belongs to a *saved* analysis — editing a cohort, adding
   or editing a view's note: it is **hidden**, not disabled, until the analysis is saved
   (`analysisSaved`, `CohortEditMenu`'s `canEdit`), by the user's choice.
 - **First render is a skeleton shaped like what it stands in for** (`.skeleton-view`,

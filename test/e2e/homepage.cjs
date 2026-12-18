@@ -1,5 +1,54 @@
 // The homepage: choosing studies, its loading state, a study row's icons.
 async function homepage({ browser, ok, BASE }) {
+  // A disabled control says why on hover (docs/UI.md): with no study chosen, Query By Gene is
+  // disabled and the pointer over it shows its tip, and a click on it opens nothing. The same
+  // button's classes on a disabled button inside a <label> (a study row's icons sit in one) keep
+  // the click from ticking the row. Before, `disabled:pointer-events-none` let the pointer through
+  // to what was beneath: no tip, and the label ticked. Pointer moves are by coordinates, as a
+  // person's are, since Playwright's own hover would refuse a button the pointer passes through.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", e => errors.push("pageerror: " + e.message));
+    const name = "homepage: a disabled button shows its tip on hover, and its click reaches nothing";
+    try {
+      await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      await page.locator(".study-row:not(.study-head)").first().waitFor({ timeout: 120000 });
+      const centre = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const tipOver = async (l) => {
+        await page.mouse.move(2, 2);
+        await page.mouse.move(...await centre(l));
+        return page.locator("[role=tooltip]").innerText({ timeout: 3000 }).catch(() => null);
+      };
+      const query = page.locator("button.querybygene");
+      const disabled = await query.isDisabled(), why = await query.getAttribute("data-tip");
+      const tip = await tipOver(query);
+      await page.mouse.click(...await centre(query));
+      await page.waitForTimeout(300);
+      const opened = await page.locator("[role=dialog].gene-query-dialog").count();
+      await page.evaluate((cls) => {
+        const row = document.createElement("label");
+        row.id = "disabled-in-label";
+        row.style.cssText = "position:fixed;top:40%;left:40%;padding:20px;background:#fff;z-index:99";
+        row.innerHTML = '<input type="checkbox"> a row <button type="button" disabled data-tip="why it is off">act</button>';
+        row.querySelector("button").className = cls;
+        document.body.appendChild(row);
+      }, await query.getAttribute("class"));
+      const inner = page.locator("#disabled-in-label button");
+      await page.mouse.click(...await centre(inner));
+      const ticked = await page.locator("#disabled-in-label input").isChecked();
+      const innerTip = await tipOver(inner);
+      ok(name, disabled && !!why && tip === why && opened === 0 && !ticked && innerTip === "why it is off",
+        JSON.stringify({ disabled, why, tip, opened, ticked, innerTip }));
+    } catch (e) {
+      ok(name, false, String(e.message).split("\n")[0].slice(0, 200));
+    }
+    ok("homepage disabled tip: no JS errors", errors.length === 0, errors.slice(0, 3).join(" | "));
+    await ctx.close();
+  }
+
+
   // The homepage, as cBioPortal's: choose studies (cancer types, data types, select all), then explore
   // them or query them by gene in a modal whose Submit opens the Results page; a row's icons are the
   // portal's (its summary opens that study alone in Explore). On the Results page, "Modify query" opens
