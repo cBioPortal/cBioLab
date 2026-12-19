@@ -27,6 +27,17 @@ for a change that computes nothing. -->
      scorecard row (docs/legacy-spec/parity/NN-*.md) in full as it should read, with no tallies.
      Don't edit PORTAL-PARITY.md, the scorecards or docs/dsl.md here: all are updated on master after merge. -->
 
+## Screenshots
+
+<!-- The pages this PR changes, one path per line, optionally named: `Toolbar: /lab?tab=analysis`.
+     Copy them from the address bar (a ?s= link from Copy link works too, if it was made on
+     cbiolab.vercel.app). The visual job (.github/workflows/visual.yml) takes each before and after,
+     light and dark, adds the pages and view kinds the changed files reach, and posts them in a
+     comment. Public studies only (cbioportal.org's list) and the fixture study: the images are
+     public. A state only a click reaches (an open dialog, a menu): attach it here by hand.
+     Delete this section for a PR that changes no page. docs/UI.md, "Screenshots of a pull request". -->
+
 ## Verified
 
-<!-- what was looked at and measured beyond the tests: screenshots, counts against cbioportal.org -->
+<!-- what was looked at and measured beyond the tests: counts against cbioportal.org, and for each
+     difference the visual job's comment shows, whether it was meant -->

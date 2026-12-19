@@ -1,0 +1,155 @@
+# Posts the screenshots visual.yml took on its pull request (issue #542): the images the comment
+# shows go to the `pr-screenshots` branch, and one comment on the pull request, updated on every
+# run, shows them.
+#
+# Split from visual.yml so the write token never meets the pull request's code: workflow_run runs
+# this file as it is on the default branch, and it reads the other run's artifact as untrusted data
+# (scripts/visual-publish.ts, scripts/visual/comment.ts). It needs the pull request's number from
+# the run itself, never from the artifact.
+#
+# `pr-screenshots` holds one commit: each run replaces it with the folders of open pull requests
+# (each pull request's latest run only) and of those closed within the last 14 days, so the images
+# never pile up in history. It is never merged anywhere.
+name: Visual comment
+
+on:
+  workflow_run:
+    workflows: [Visual]
+    types: [completed]
+
+# one at a time per pull request, a newer run replacing one still waiting. Not one group for the
+# repository: GitHub keeps one waiting run per group, so a third pull request's run would cancel a
+# second one's, which then never got its comment. Runs for different pull requests can rewrite the
+# branch at once, so the push below is leased and retried.
+concurrency:
+  group: pr-screenshots-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  comment:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.pull_requests[0].number != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: The run's screenshots
+        id: artifact
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: visual
+          path: ${{ runner.temp }}/visual
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      # a run with no report that did not fail was skipped inside (an edit that left the description
+      # as it was, a fork's pull request): nothing to say
+      - name: Comment and images
+        id: body
+        env:
+          ART: ${{ runner.temp }}/visual
+        run: |
+          set -euo pipefail
+          into="$RUNNER_TEMP/shots/pr-$PR/$RUN_ID"
+          base="https://raw.githubusercontent.com/$REPO/pr-screenshots/pr-$PR/$RUN_ID"
+          if [ -f "$ART/report.json" ]; then
+            node scripts/visual-publish.ts --dir="$ART" --into="$into" --image-base="$base" --run-url="$RUN_URL" > "$RUNNER_TEMP/comment.md"
+          elif [ "$CONCLUSION" = failure ]; then
+            node scripts/visual-publish.ts --failed --run-url="$RUN_URL" > "$RUNNER_TEMP/comment.md"
+          else
+            echo "no report and the run did not fail: nothing to post"; exit 0
+          fi
+          echo "post=1" >> "$GITHUB_OUTPUT"
+          [ -d "$into" ] && echo "images=1" >> "$GITHUB_OUTPUT" || true
+
+      - name: Publish the images to pr-screenshots
+        if: steps.body.outputs.images == '1'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tree="$RUNNER_TEMP/tree"
+          # another pull request's run may push between this run's fetch and push: the push is leased
+          # on the commit fetched, and on refusal the branch is rebuilt from its new tip
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$tree"
+            git worktree prune
+            if git fetch --depth=1 origin pr-screenshots 2>/dev/null; then
+              lease=$(git rev-parse FETCH_HEAD)
+              git worktree add --detach "$tree" FETCH_HEAD
+            else
+              lease=""   # the branch must still not exist
+              git worktree add --detach "$tree" HEAD
+              git -C "$tree" rm -rq .
+            fi
+            # this pull request's earlier runs go; so do pull requests closed more than 14 days ago (a
+            # folder whose pull request cannot be read this time stays, for the next run to decide)
+            rm -rf "$tree/pr-$PR"
+            cutoff=$(date -u -d '14 days ago' +%s)
+            for d in "$tree"/pr-*; do
+              [ -d "$d" ] || continue
+              n=${d##*/pr-}
+              closed=$(gh api "repos/$REPO/pulls/$n" --jq '.closed_at // ""' 2>/dev/null) || continue
+              if [ -n "$closed" ] && [ "$(date -u -d "$closed" +%s)" -lt "$cutoff" ]; then rm -rf "$d"; fi
+            done
+            mkdir -p "$tree/pr-$PR"
+            cp -r "$RUNNER_TEMP/shots/pr-$PR/$RUN_ID" "$tree/pr-$PR/"
+            git -C "$tree" add -A
+            # one commit with no parent, so the images never pile up in history
+            commit=$(git -C "$tree" commit-tree "$(git -C "$tree" write-tree)" -m "Screenshots of open pull requests (latest: #$PR, run $RUN_ID)")
+            if git -C "$tree" push --force-with-lease="refs/heads/pr-screenshots:$lease" origin "$commit:refs/heads/pr-screenshots"; then
+              exit 0
+            fi
+            echo "pr-screenshots changed while this run rebuilt it: trying again ($attempt of 5)"
+            sleep $((attempt * 5))
+          done
+          echo "::error::pr-screenshots could not be updated in 5 tries"
+          exit 1
+
+      # one comment per pull request, found by its first line and its author, updated in place. A run
+      # with nothing to show (no shot planned, none refused) only updates a comment already there:
+      # a pull request that never touched a page gets no comment saying so
+      - name: Post or update the comment
+        if: steps.body.outputs.post == '1'
+        env:
+          ART: ${{ runner.temp }}/visual
+        run: |
+          set -euo pipefail
+          empty=0
+          if [ -f "$ART/report.json" ]; then
+            empty=$(node -p 'const r = require(process.argv[1]); [r.shots, r.notShot, r.refused].every((x) => !Array.isArray(x) || !x.length) ? 1 : 0' "$ART/report.json")
+          fi
+          id=""
+          for page in 1 2 3 4 5; do
+            id=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100&page=$page" \
+              --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- cbiolab-visual -->")))][0].id // empty')
+            [ -n "$id" ] && break
+            [ "$(gh api "repos/$REPO/issues/$PR/comments?per_page=100&page=$page" --jq length)" -lt 100 ] && break
+          done
+          if [ -z "$id" ] && [ "$empty" = 1 ]; then
+            echo "nothing to show and no earlier comment: nothing posted"
+          elif [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$RUNNER_TEMP/comment.md" --jq .html_url
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@"$RUNNER_TEMP/comment.md" --jq .html_url
+          fi

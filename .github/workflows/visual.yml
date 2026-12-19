@@ -1,0 +1,157 @@
+# Before and after screenshots of what a pull request changes (issue #542, docs/UI.md "Screenshots
+# of a pull request"). Advisory: it is not part of the gate, a difference never fails it, and its
+# comment is a reviewer's to judge.
+#
+# The shots are the ones the pull request's description lists under `## Screenshots`, and the ones
+# the files it changes reach (scripts/visual/select.ts). This job builds the base (the merge
+# commit's first parent) and the pull request merged into it, serves both from this runner against
+# the same two databases the gate's e2e lane reads (the warehouse, and the fixture study in a
+# private ClickHouse), and takes every shot from both, light and dark (scripts/visual-pr.ts). Its
+# artifact goes to visual-comment.yml, which posts the comment: that job holds the write token and
+# never runs the pull request's code, which this one does.
+#
+# A fork's pull request is skipped (it gets no secrets), and so is an edit that leaves the
+# description as it was. Its own concurrency group, so an edit to the description re-runs this job
+# without cancelling the gate (verify.yml).
+name: Visual
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+# A workflow's group applies before its job's `if`, so an edit that leaves the description as it was
+# (a new title, a new base) gets a group of its own: it would otherwise cancel the run of the latest
+# push, then skip its own job, and the push would get no screenshots.
+concurrency:
+  group: visual-${{ github.event.pull_request.number }}${{ (github.event.action == 'edited' && github.event.changes.body == null) && format('-unchanged-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'edited' || github.event.changes.body != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      OUT: ${{ github.workspace }}/visual-out
+      VISUAL_CONCURRENCY: "3"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # the description comes in through the environment, never pasted into the script
+      - name: Which shots
+        id: plan
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          node scripts/visual-pr.ts plan --out="$OUT" --changed="$RUNNER_TEMP/changed.txt"
+          echo "count=$(node -p 'require(process.argv[1]).shots.length' "$OUT/plan.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Install Chromium
+        if: steps.plan.outputs.count != '0'
+        run: npx playwright install --with-deps chromium
+
+      - name: Versions the peer database pins
+        if: steps.plan.outputs.count != '0'
+        id: pins
+        run: |
+          echo "clickhouse=$(sed -n 's/^export const CLICKHOUSE_VERSION = "\(.*\)";$/\1/p' scripts/clickhouse-local.ts)" >> "$GITHUB_OUTPUT"
+          echo "cbioportal=$(sed -n 's/^export const CBIOPORTAL_COMMIT = "\(.*\)";$/\1/p' packages/importer/src/setup.ts)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the ClickHouse binary
+        if: steps.plan.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cbiolab/bin
+          key: clickhouse-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.clickhouse }}
+
+      - name: Cache cBioPortal's schema and reference files
+        if: steps.plan.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cbiolab/upstream
+          key: cbioportal-upstream-${{ steps.pins.outputs.cbioportal }}
+
+      - name: Write .env.local from secrets
+        if: steps.plan.outputs.count != '0'
+        env:
+          CLICKHOUSE_URL: ${{ secrets.CLICKHOUSE_URL }}
+          CLICKHOUSE_USER: ${{ secrets.CLICKHOUSE_USER }}
+          CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
+          CLICKHOUSE_DB: ${{ secrets.CLICKHOUSE_DB }}
+        run: |
+          if [ -z "$CLICKHOUSE_URL" ]; then
+            echo "::error::The CLICKHOUSE_* repository secrets are not set; the screenshots need the warehouse."
+            exit 1
+          fi
+          umask 077
+          for k in CLICKHOUSE_URL CLICKHOUSE_USER CLICKHOUSE_PASSWORD CLICKHOUSE_DB; do
+            [ -n "${!k}" ] && printf '%s=%s\n' "$k" "${!k}" >> .env.local
+          done
+          true
+
+      - name: Peer database (test/fixtures/peer-study)
+        if: steps.plan.outputs.count != '0'
+        run: node --env-file=.env.local scripts/peer-db.ts --port 21999 >> "$GITHUB_ENV"
+
+      # one after the other: two Next builds at once run the runner out of memory
+      - name: Build before (the base) and after (this pull request merged into it)
+        if: steps.plan.outputs.count != '0'
+        env:
+          NEXT_DIST_DIR: .next-visual
+        run: |
+          git worktree add "$RUNNER_TEMP/before" HEAD^1
+          cp .env.local "$RUNNER_TEMP/before/"
+          (cd "$RUNNER_TEMP/before" && npm ci && npm run build)
+          npm run build
+
+      # no Postgres: saved cohorts go to each server's own in-memory one, so nothing is written anywhere
+      - name: Start both servers
+        if: steps.plan.outputs.count != '0'
+        env:
+          NEXT_DIST_DIR: .next-visual
+        run: |
+          (cd "$RUNNER_TEMP/before" && DATABASE_URL= SUPABASE_DB_URL= nohup npx next start -p 3201 > "$RUNNER_TEMP/server-before.log" 2>&1 &)
+          (DATABASE_URL= SUPABASE_DB_URL= nohup npx next start -p 3202 > "$RUNNER_TEMP/server-after.log" 2>&1 &)
+          for port in 3201 3202; do
+            for _ in $(seq 1 60); do curl -sf -o /dev/null --max-time 5 "http://127.0.0.1:$port/api/version" && break; sleep 3; done
+            curl -sf -o /dev/null --max-time 5 "http://127.0.0.1:$port/api/version" || { echo "::error::the server on $port did not start"; exit 1; }
+          done
+
+      # the warehouse's names, in the environment so the script can refuse a shot that shows them
+      - name: Screenshots
+        env:
+          CLICKHOUSE_URL: ${{ secrets.CLICKHOUSE_URL }}
+          CLICKHOUSE_USER: ${{ secrets.CLICKHOUSE_USER }}
+          CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
+          CLICKHOUSE_DB: ${{ secrets.CLICKHOUSE_DB }}
+        run: |
+          node scripts/visual-pr.ts render --out="$OUT" --before=http://127.0.0.1:3201 --after=http://127.0.0.1:3202 \
+            --before-sha="$(git rev-parse HEAD^1)" --after-sha="$(git rev-parse HEAD)"
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual
+          path: |
+            ${{ env.OUT }}/plan.json
+            ${{ env.OUT }}/report.json
+            ${{ env.OUT }}/before/
+            ${{ env.OUT }}/after/
+            ${{ env.OUT }}/diff/
+          if-no-files-found: warn
+          retention-days: 14

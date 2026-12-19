@@ -204,3 +204,64 @@ ask. These hold for every view kind, and for the chat/MCP figures that share its
 - **Verify waiting states by holding the request.** A loader that flashes past in a normal run
   proves nothing; in Playwright, `page.route()` the endpoint and hold it, check the loader is on
   screen and the controls are still usable, then release it and check the loader is gone.
+
+## Screenshots of a pull request
+
+A pull request that changes what a page shows gets before and after screenshots of it, taken by CI
+and posted as one comment on it, updated on every push (issue #542). It is advisory: no difference
+fails the gate. A reviewer, and the PR's `## Verified` section, says whether each one was meant.
+
+**Which shots.** `scripts/visual/select.ts` holds the rules; `test/visual-select.test.ts` their cases.
+
+- **The ones the PR lists** under `## Screenshots` in its description, one per line: a path
+  (`/lab?tab=analysis&doc=…`), optionally named (`Toolbar: /lab?…`, or a Markdown link). The
+  document, tab and study live in the URL, so the address bar gives the state. A cBioLab URL is
+  taken by its path; a stored link (`?s=`) is read from the public deployment
+  (`VISUAL_LINKS_FROM`), so one made on a dev server is refused. At most 20; prose, images
+  attached by hand and HTML comments are ignored. Editing the section re-runs the job.
+- **The ones the changed files reach**, through the imports (read by TypeScript's own scanner, and
+  followed out of `app/` and `lib/` into the data and code they import): each route whose page or
+  layout reaches a changed file gets its shots from the fixed list (`scripts/visual/shots.ts` `PAGES`), or
+  its bare path; each view kind whose files reach one gets one gallery example (the one marked
+  `snapshot`, else the first). At most `VISUAL_PICK_LIMIT` (30); the rest are named as not shot.
+- A route with an id in it (`/campaign/[id]`) is never guessed: list one of its pages.
+
+What a click reaches (an open dialog, a menu, a hover) is not in the URL, so the job cannot take
+it: attach it in the section by hand. The fixed list is `npm run visual`'s too. Add a page to it
+when the page is signed off (#539), or when a PR's shot caught a regression worth keeping watch
+for; a PR's own shots are not added to it.
+
+**How.** `.github/workflows/visual.yml` builds the base (the merge commit's first parent) and the
+PR merged into it, serves both from one runner against the same warehouse and fixture study,
+and takes every shot from both, light and dark, at 1360 px, settled as `npm run visual` settles
+them (`scripts/visual-pr.ts`, `scripts/visual/shoot.ts`). `.github/workflows/visual-comment.yml`
+then puts the images the comment shows on the `pr-screenshots` branch and writes the comment.
+That second job holds the write token and never runs the PR's code: it reads the first job's report
+as untrusted (`scripts/visual/comment.ts`). A fork's PR gets no screenshots (no secrets), and a PR
+that lists none and changes nothing a page reaches gets no comment (one already posted is updated
+to say so).
+
+**What may be shown.** The images are public. A shot that names, anywhere in its URL or in the
+document encoded in it, a study cbioportal.org does not list as public is refused before it is
+opened, and so is one whose setup opens such a study; the committed fixture study is the only
+other one allowed. A shot on which the warehouse's host or password appears (or its database or
+user name, when that is not an ordinary word) is not kept. These checks guard against mistakes,
+not against a PR that changes them: the job runs the PR's own code.
+
+**Reading the comment.** *Changed* shows before, after and the pixel diff; *new* is a shot that
+did not render before; *noise* is a few scattered pixels (`VISUAL_NOISE_PX`, 50), which anti-aliasing
+gives between identical renders; *failed* says why. The diff is pixel by pixel, so content that
+only moved (a bar added above it) is marked as changed from there down: look at before and after. Nothing planned is left out without a line
+under *Not shot* or *Refused*. A difference found to be a regression gets a specific e2e assertion
+when it is fixed (geometry with `misalignedControls`, a count, an element that must be present),
+not a screenshot test.
+
+**Before pushing**, the same comparison runs locally against two servers you start (the base in
+a worktree, and your branch):
+
+```bash
+node scripts/visual-pr.ts --before=http://127.0.0.1:3201 --after=http://127.0.0.1:3109 --body=pr-body.md
+```
+
+It takes the files changed since `origin/master` (`--base=` for another), writes
+`.visual/pr/report.json` and the images beside it, and `--out=` puts them elsewhere.
