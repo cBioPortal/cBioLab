@@ -178,7 +178,9 @@ ask. These hold for every view kind, and for the chat/MCP figures that share its
   `pointer-events: none` (`test/disabled-tips.test.ts`): that hides its tip and passes its click
   to whatever is beneath it, such as the `<label>` of a study row it sits in. A disabled `<button>`
   or `<input>` already receives no click, and Radix ignores selecting a disabled menu item; the
-  app's primitives (`app/_ui/`) show the state with `cursor: not-allowed` and half opacity. The exception is an action that belongs to a *saved* analysis — editing a cohort, adding
+  app's primitives (`app/_ui/`) show the state with `cursor: not-allowed` and half opacity.
+  A disabled button still receives `pointerdown`, so a Radix trigger that opens on it (a
+  `DropdownMenuTrigger asChild` around a Button) gets `disabled` on the Trigger itself. The exception is an action that belongs to a *saved* analysis — editing a cohort, adding
   or editing a view's note: it is **hidden**, not disabled, until the analysis is saved
   (`analysisSaved`, `CohortEditMenu`'s `canEdit`), by the user's choice.
 - **First render is a skeleton shaped like what it stands in for** (`.skeleton-view`,
