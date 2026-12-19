@@ -229,6 +229,22 @@ cluster's SAML job refreshes every 3 h.
 | `METHOD_CHECK_ONLY` | `check:methods` | run only the examples whose name contains this |
 | `MUTANT_ONLY` | `check:mutants` | plant only the bug with this id |
 
+## Repository secrets for previews
+
+`.github/workflows/preview.yml` builds a Vercel preview of a pull request labelled
+`preview-deployment` (`docs/TESTING.md`, "The gate and CI"), on each Vercel project the workflow's
+matrix names (`cbiolab-new`, `cbiolab-genie`, `cohort-lab`). It needs two repository secrets; without
+them a labelled pull request's run fails, naming the one that is missing.
+
+| secret | meaning |
+|---|---|
+| `VERCEL_TOKEN` | a Vercel access token for the team that owns the projects |
+| `VERCEL_ORG_ID` | that team's id (Team Settings, or `orgId` in `.vercel/project.json` after `vercel link`) |
+
+Each preview is built on Vercel with its project's **Preview** variables, as a Git preview was;
+`GIT_COMMIT` is passed as the pull request's head commit, since a CLI deployment has no Git commit of
+its own.
+
 ## Set by the platform or the app
 
 `NODE_ENV`, `VERCEL`, `VERCEL_ENV` and `VERCEL_GIT_COMMIT_SHA` come from Next and Vercel;

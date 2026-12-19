@@ -1,0 +1,113 @@
+# A Vercel preview of a pull request, built only when the pull request carries the
+# `preview-deployment` label: once when the label is added, then on every push while it stays.
+# Removing the label stops new previews. vercel.json turns Vercel's own Git deployments off for every
+# branch but master, so this workflow is the only way a branch gets a preview; production deploys
+# from master are untouched.
+#
+# Every Vercel project built from this repository gets a preview, as each did before: the matrix
+# below lists them (each deploys master to production on its own; vercel.json is read by all of
+# them). Each preview is built on Vercel from the pull request's head commit with that project's
+# Preview environment variables (`vercel deploy`, not a build on the runner), so no setting of the
+# app's passes through GitHub. After it is ready, one comment per project on the pull request (found
+# again by its markers and updated) links to it, and straight to the page the body's `## Preview`
+# section names (scripts/preview-comment.ts; docs/PARITY-BUILD.md asks parity PRs for that section).
+#
+# Needs these repository secrets: VERCEL_TOKEN (a Vercel access token for the team that owns the
+# projects) and VERCEL_ORG_ID (that team's id, from its settings or .vercel/project.json after
+# `vercel link`). A project added on Vercel gets previews once it is added to the matrix.
+#
+# Pull requests from forks get no preview: GitHub gives their runs no secrets, and building a
+# fork's code with the Vercel token is not something a label should allow. The run says so instead.
+name: Preview
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  deploy:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && (
+        (github.event.action == 'labeled' && github.event.label.name == 'preview-deployment') ||
+        (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'preview-deployment'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [cbiolab-new, cbiolab-genie, cohort-lab]
+    # A newer push to the same pull request replaces a preview still building. On the job, not the
+    # workflow, so a run this job skips (another label added) cancels nothing.
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}-${{ matrix.project }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      PROJECT: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      # The CLI reads the branch from the checkout; a detached HEAD would deploy without one.
+      - name: Name the branch
+        run: git switch --create "$BRANCH"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Deploy the preview
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: |
+          for name in VERCEL_TOKEN VERCEL_ORG_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error title=Preview not deployed::The repository secret $name is not set (docs/ENVIRONMENT.md, Repository secrets for previews)."
+              exit 1
+            fi
+          done
+          npx --yes vercel@69.5.1 deploy --yes --project "$PROJECT" --environment preview \
+            --build-env "GIT_COMMIT=$SHA" \
+            --meta githubDeployment=1 --meta "githubCommitRef=$BRANCH" --meta "githubCommitSha=$SHA" \
+            > "$RUNNER_TEMP/deploy.out"
+          cat "$RUNNER_TEMP/deploy.out"
+
+      - name: Link the preview on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+          node scripts/preview-comment.ts "$RUNNER_TEMP/deploy.out" "$RUNNER_TEMP/body.md" "$SHA" "$PROJECT" > "$RUNNER_TEMP/comment.md"
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview-deployment -->\n<!-- preview-project: \(env.PROJECT) -->"))) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null
+          fi
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+  fork:
+    if: >-
+      github.event.pull_request.head.repo.full_name != github.repository && (
+        (github.event.action == 'labeled' && github.event.label.name == 'preview-deployment') ||
+        (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'preview-deployment'))
+      )
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Say why there is no preview
+        run: echo "::warning title=No preview for a fork::A pull request from a fork gets no Vercel preview (no secrets reach its runs). Push the branch to cBioPortal/cBioLab to get one."
