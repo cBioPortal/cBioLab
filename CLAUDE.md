@@ -152,7 +152,9 @@ change. The ones most often broken:
 - **Keystrokes stay in the field** (a small component owns the draft); **one way to change the
   document** (`app/lab/doc-store.ts`).
 - **Look at a UI change, then measure it** (`misalignedControls` in `test/e2e/helpers.cjs`), and verify waiting
-  states by holding the request.
+  states by holding the request. A PR that changes what a page shows lists the states it changed under
+  `## Screenshots`, and `## Verified` says, for every difference the visual job's comment shows, whether
+  it was meant ([`docs/UI.md`](docs/UI.md), "Screenshots of a pull request").
 
 ## Code standards — what `npm run lint` enforces
 

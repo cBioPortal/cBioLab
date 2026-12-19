@@ -290,6 +290,13 @@ stale file), and merges the jobs' folders into the `verification-report` artifac
 check strips `RECORD`/`REPORT_DIR` from its guard runs, so a run against a planted bug never writes
 a report.
 
+**Screenshots of a PR are not part of the gate.** `.github/workflows/visual.yml` takes before and
+after screenshots of the pages a PR changes and `visual-comment.yml` posts them on it; a difference
+never fails anything ([UI.md](UI.md), "Screenshots of a pull request"). Its rules, which shots and
+what the comment may hold, are unit tests in `npm test` (`test/visual-select.test.ts`,
+`test/visual-comment.test.ts`). It builds the app twice, so it adds a job of its own, not minutes
+to the gate's.
+
 ## The verification report (`/verification`)
 
 `npm run verify` runs every stage (unit tests, `check:methods`, then the three below with
