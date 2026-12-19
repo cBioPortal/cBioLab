@@ -1,14 +1,17 @@
 // The pull-request comment .github/workflows/preview.yml posts once a Vercel preview is ready:
 // the preview's address, and a link straight to the page the body's `## Preview` section names.
 //
-//   node scripts/preview-comment.ts <vercel-deploy-stdout-file> <pr-body-file> <head-sha>
+//   node scripts/preview-comment.ts <vercel-deploy-stdout-file> <pr-body-file> <head-sha> [<vercel-project>]
 //
-// prints the comment's markdown. The workflow finds the comment again by PREVIEW_MARKER.
+// prints the comment's markdown. The workflow finds the comment again by PREVIEW_MARKER and, with a
+// project, previewProjectMarker(project): one comment per Vercel project.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const PREVIEW_MARKER = "<!-- preview-deployment -->";
+
+export const previewProjectMarker = (project: string) => `<!-- preview-project: ${project} -->`;
 
 const withScheme = (url: string) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/+$/, "");
 
@@ -64,7 +67,7 @@ export function previewLink(deploymentUrl: string, path: string): string {
   return link.href.replaceAll("(", "%28").replaceAll(")", "%29");
 }
 
-export function previewComment({ deploymentUrl, sha, path }: { deploymentUrl: string; sha: string; path: string | null }): string {
+export function previewComment({ deploymentUrl, sha, path, project }: { deploymentUrl: string; sha: string; path: string | null; project?: string }): string {
   let link: string | null = null;
   if (path) {
     try {
@@ -75,7 +78,8 @@ export function previewComment({ deploymentUrl, sha, path }: { deploymentUrl: st
   }
   const lines = [
     PREVIEW_MARKER,
-    `**Preview** of ${sha.slice(0, 7)}: ${deploymentUrl}`,
+    ...(project ? [previewProjectMarker(project)] : []),
+    `**Preview**${project ? ` on ${project}` : ""} of ${sha.slice(0, 7)}: ${deploymentUrl}`,
     "",
     link
       ? `Open the page to review: [\`${path}\`](${link})`
@@ -87,11 +91,11 @@ export function previewComment({ deploymentUrl, sha, path }: { deploymentUrl: st
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [deployOut, bodyFile, sha] = process.argv.slice(2);
+  const [deployOut, bodyFile, sha, project] = process.argv.slice(2);
   if (!deployOut || !bodyFile || !sha) {
-    console.error("usage: node scripts/preview-comment.ts <vercel-deploy-stdout-file> <pr-body-file> <head-sha>");
+    console.error("usage: node scripts/preview-comment.ts <vercel-deploy-stdout-file> <pr-body-file> <head-sha> [<vercel-project>]");
     process.exit(2);
   }
   const deploymentUrl = deploymentUrlFrom(readFileSync(deployOut, "utf8"));
-  process.stdout.write(previewComment({ deploymentUrl, sha, path: previewPath(readFileSync(bodyFile, "utf8")) }));
+  process.stdout.write(previewComment({ deploymentUrl, sha, project, path: previewPath(readFileSync(bodyFile, "utf8")) }));
 }

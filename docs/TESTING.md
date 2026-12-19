@@ -291,10 +291,15 @@ check strips `RECORD`/`REPORT_DIR` from its guard runs, so a run against a plant
 a report.
 
 **A Vercel preview is built only for a pull request labelled `preview-deployment`**
-(`.github/workflows/preview.yml`). Adding the label deploys the head commit to Vercel's Preview
-environment, and each push while the label stays deploys again; a pull request without it gets
-none, since `vercel.json` turns Vercel's own Git deployments off for every branch but `master`.
-When a preview is ready, one comment on the pull request (updated, never repeated) links to it and,
+(`.github/workflows/preview.yml`). Adding the label deploys the head commit to the Preview
+environment of each Vercel project built from this repository (`cbiolab-new`, `cbiolab-genie`,
+`cohort-lab`: the workflow's matrix), and each push while the label stays deploys again; a pull
+request without it gets none, since `vercel.json`, which every one of those projects reads, turns
+Vercel's own Git deployments off for every branch but `master`. That includes long-lived branches
+with no pull request (`demo/…` and the like): a push to one no longer deploys. A branch that should
+keep deploying on every push, such as one with a Vercel branch domain, gets its own `"<branch>": true`
+rule in `vercel.json`. When a preview is ready, one comment per project on the pull request (updated,
+never repeated) links to it and,
 when the body has a `## Preview` section naming a path in inline code (`` `/lab?tab=explore&study=…` ``),
 straight to that page (`scripts/preview-comment.ts`). The gate never needs a preview: it builds and
 serves its own. A pull request from a fork gets no preview, and its run says why: GitHub gives it no

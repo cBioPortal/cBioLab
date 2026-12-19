@@ -3,7 +3,7 @@
 // the two are joined on the deployment's origin. Each test is one row of the module's spec table.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { PREVIEW_MARKER, deploymentUrlFrom, previewPath, previewLink, previewComment } from "../scripts/preview-comment.ts";
+import { PREVIEW_MARKER, deploymentUrlFrom, previewPath, previewLink, previewComment, previewProjectMarker } from "../scripts/preview-comment.ts";
 
 const B = "`";
 const code = (s: string) => B + s + B;
@@ -204,6 +204,16 @@ describe("previewComment", () => {
     // read literally: every link target is exactly the deployment URL
     const targets = [...md.matchAll(/\]\(([^)]*)\)/g)].map((m) => m[1]);
     for (const t of targets) assert.equal(t, deploymentUrl, md);
+  });
+
+  test("project given: the second line marks it, so each project's comment is found again on its own, and the project is named", () => {
+    const genie = previewComment({ deploymentUrl, sha, path, project: "cbiolab-genie" });
+    const lines = genie.split("\n");
+    assert.equal(lines[0], PREVIEW_MARKER);
+    assert.equal(lines[1], previewProjectMarker("cbiolab-genie"));
+    assert.equal(previewProjectMarker("cbiolab-genie"), "<!-- preview-project: cbiolab-genie -->");
+    assert.ok(lines.slice(2).join("\n").includes("cbiolab-genie"), genie);
+    assert.notEqual(previewProjectMarker("cohort-lab"), previewProjectMarker("cbiolab-genie"));
   });
 
   test("path given but previewLink throws (off-origin): does not throw; treated as path null", () => {

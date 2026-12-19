@@ -4,15 +4,17 @@
 # branch but master, so this workflow is the only way a branch gets a preview; production deploys
 # from master are untouched.
 #
-# The preview is built on Vercel from the pull request's head commit with the project's Preview
-# environment variables (`vercel deploy`, not a build on the runner), so no setting of the app's
-# passes through GitHub. After it is ready, one comment on the pull request (found again by its
-# marker and updated) links to it, and straight to the page the body's `## Preview` section names
-# (scripts/preview-comment.ts; docs/PARITY-BUILD.md asks parity PRs for that section).
+# Every Vercel project built from this repository gets a preview, as each did before: the matrix
+# below lists them (each deploys master to production on its own; vercel.json is read by all of
+# them). Each preview is built on Vercel from the pull request's head commit with that project's
+# Preview environment variables (`vercel deploy`, not a build on the runner), so no setting of the
+# app's passes through GitHub. After it is ready, one comment per project on the pull request (found
+# again by its markers and updated) links to it, and straight to the page the body's `## Preview`
+# section names (scripts/preview-comment.ts; docs/PARITY-BUILD.md asks parity PRs for that section).
 #
-# Needs these repository secrets: VERCEL_TOKEN (a Vercel access token for the team), VERCEL_ORG_ID
-# and VERCEL_PROJECT_ID (the team's and project's ids, from the project's settings or
-# .vercel/project.json after `vercel link`).
+# Needs these repository secrets: VERCEL_TOKEN (a Vercel access token for the team that owns the
+# projects) and VERCEL_ORG_ID (that team's id, from its settings or .vercel/project.json after
+# `vercel link`). A project added on Vercel gets previews once it is added to the matrix.
 #
 # Pull requests from forks get no preview: GitHub gives their runs no secrets, and building a
 # fork's code with the Vercel token is not something a label should allow. The run says so instead.
@@ -33,10 +35,14 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [cbiolab-new, cbiolab-genie, cohort-lab]
     # A newer push to the same pull request replaces a preview still building. On the job, not the
     # workflow, so a run this job skips (another label added) cancels nothing.
     concurrency:
-      group: preview-${{ github.event.pull_request.number }}
+      group: preview-${{ github.event.pull_request.number }}-${{ matrix.project }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -46,6 +52,7 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       SHA: ${{ github.event.pull_request.head.sha }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
+      PROJECT: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,15 +71,14 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+          for name in VERCEL_TOKEN VERCEL_ORG_ID; do
             if [ -z "${!name}" ]; then
               echo "::error title=Preview not deployed::The repository secret $name is not set (docs/ENVIRONMENT.md, Repository secrets for previews)."
               exit 1
             fi
           done
-          npx --yes vercel@69.5.1 deploy --yes --environment preview \
+          npx --yes vercel@69.5.1 deploy --yes --project "$PROJECT" --environment preview \
             --build-env "GIT_COMMIT=$SHA" \
             --meta githubDeployment=1 --meta "githubCommitRef=$BRANCH" --meta "githubCommitSha=$SHA" \
             > "$RUNNER_TEMP/deploy.out"
@@ -84,9 +90,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           gh api "repos/$REPO/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
-          node scripts/preview-comment.ts "$RUNNER_TEMP/deploy.out" "$RUNNER_TEMP/body.md" "$SHA" > "$RUNNER_TEMP/comment.md"
+          node scripts/preview-comment.ts "$RUNNER_TEMP/deploy.out" "$RUNNER_TEMP/body.md" "$SHA" "$PROJECT" > "$RUNNER_TEMP/comment.md"
           id=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview-deployment -->"))) | .id' | head -n 1)
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview-deployment -->\n<!-- preview-project: \(env.PROJECT) -->"))) | .id' | head -n 1)
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null
           else
