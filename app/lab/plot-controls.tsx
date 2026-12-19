@@ -250,7 +250,7 @@ export function PlotControls({ spec, plot, studies, attrs, catalog, loading, bus
               <div className="axfield flex flex-col gap-1">
                 <span className="axfield-name text-sm font-semibold text-foreground">Filter categories</span>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
+                  <DropdownMenuTrigger asChild disabled={busy}>
                     <Button type="button" variant="outline" size="sm" className="plot-categories justify-between" disabled={busy}
                       data-tip="draw only the boxes of the categories ticked here; none ticked draws them all">
                       {spec.categories?.length ? spec.categories.length + " of " + categoryOptions.length : "all " + categoryOptions.length}
