@@ -125,8 +125,11 @@ export async function take(browser: any, base: string, s: Shot, scheme: Scheme):
     }
     if (s.setup) await s.setup(page);
     const png = await settle(page);
-    // everything the page says, SVG text included, for the job's check that no secret is on it
-    const text: string = await page.evaluate(() => document.documentElement.textContent || "");
+    // what the shot can show, for the job's check that no secret is on it: the rendered text and the
+    // figures' SVG labels. Not textContent, which also holds the inline scripts' data (Next's payload)
+    // and closed panels, none of which is in the image.
+    const text: string = await page.evaluate(() => document.body.innerText + "\n" +
+      [...document.querySelectorAll("svg text")].map((t) => t.textContent || "").join("\n"));
     return { png, status, errors, text };
   } finally {
     await ctx.close();
