@@ -64,6 +64,27 @@ export function readReport(json: unknown): Report {
   return { before, after, shots, notShot: notes(json.notShot, "notShot"), refused: notes(json.refused, "refused") };
 }
 
+/**
+ * The report with each secret replaced by `[hidden]` in every piece of its free text: notes (a page's
+ * errors among them), paths, reasons. The job that took the shots runs it before writing the report,
+ * since the comment publishes that text; names, commit ids, statuses and counts are not free text.
+ */
+export function redact(report: Report, secrets: string[]): Report {
+  const list = [...new Set(secrets.filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!list.length) return structuredClone(report);
+  const re = new RegExp(list.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+  const hide = (s: string) => s.replace(re, "[hidden]");
+  const note = (n: Note): Note => ({ what: hide(n.what), reason: hide(n.reason) });
+  return {
+    before: report.before, after: report.after,
+    shots: report.shots.map((s) => ({
+      name: s.name, path: hide(s.path), why: hide(s.why),
+      results: s.results.map((r) => (r.note === undefined ? { ...r } : { ...r, note: hide(r.note) })),
+    })),
+    notShot: report.notShot.map(note), refused: report.refused.map(note),
+  };
+}
+
 const CHANGED: Status[] = ["diff", "new", "gone"];
 const file = (side: string, name: string, scheme: Scheme) => `${side}/${name}-${scheme}.png`;
 
@@ -83,7 +104,11 @@ export function imagesToPublish(report: Report): string[] {
 /** control characters, as one space: free text stays on one line */
 const oneLine = (s: string) => [...s].map((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c).join("").replace(/ {2,}/g, " ").trim();
 
-/** untrusted text as inert Markdown: one line, cut, no HTML, no mention, no link or image, no code span */
+/**
+ * Untrusted text as inert Markdown: one line, cut, no HTML, no mention, no link or image, no code
+ * span. GitHub makes a link of a bare `http://…`, `https://…` or `www.…`, so a zero-width space
+ * goes after the scheme's colon and before the dot of `www.`.
+ */
 function text(s: string): string {
   let t = oneLine(s);
   if (t.length > TEXT_MAX) t = t.slice(0, TEXT_MAX - 1) + "…";
@@ -91,7 +116,9 @@ function text(s: string): string {
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/`/g, "'")
     .replace(/([\\[\]()*_~|#!])/g, "\\$1")
-    .replace(/@/g, "@\u200b");
+    .replace(/@/g, "@\u200b")
+    .replace(/:\/\//g, ":\u200b//")
+    .replace(/\b(www)\./gi, "$1\u200b.");
 }
 
 /** untrusted text inside a code span: one line, cut, no backtick to end the span early */

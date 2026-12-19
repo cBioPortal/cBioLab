@@ -219,8 +219,9 @@ fails the gate. A reviewer, and the PR's `## Verified` section, says whether eac
   taken by its path; a stored link (`?s=`) is read from the public deployment
   (`VISUAL_LINKS_FROM`), so one made on a dev server is refused. At most 20; prose, images
   attached by hand and HTML comments are ignored. Editing the section re-runs the job.
-- **The ones the changed files reach**, through the imports: each route whose page or layout
-  reaches a changed file gets its shots from the fixed list (`scripts/visual/shots.ts` `PAGES`), or
+- **The ones the changed files reach**, through the imports (read by TypeScript's own scanner, and
+  followed out of `app/` and `lib/` into the data and code they import): each route whose page or
+  layout reaches a changed file gets its shots from the fixed list (`scripts/visual/shots.ts` `PAGES`), or
   its bare path; each view kind whose files reach one gets one gallery example (the one marked
   `snapshot`, else the first). At most `VISUAL_PICK_LIMIT` (30); the rest are named as not shot.
 - A route with an id in it (`/campaign/[id]`) is never guessed: list one of its pages.

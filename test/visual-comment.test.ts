@@ -4,7 +4,7 @@
 // rule's table of cases before the code; each test is named after its row.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readReport, imagesToPublish, commentBody } from "../scripts/visual/comment.ts";
+import { readReport, imagesToPublish, commentBody, redact } from "../scripts/visual/comment.ts";
 
 type Status = "same" | "noise" | "diff" | "new" | "gone" | "error";
 type Scheme = "light" | "dark";
@@ -267,4 +267,93 @@ test("K14 the marker opens the body and the footer closes it", () => {
     assert.equal(b.split("\n")[0], MARKER);
     assert.ok(b.trimEnd().endsWith(FOOTER), b.slice(-200));
   }
+});
+
+// ── redact ────────────────────────────────────────────────────────────────────
+
+const noteOf = (r: Report) => r.shots[0].results[0].note;
+const withNote = (note: string) => report({ shots: [shot("broken", { scheme: "light", status: "error", note })] });
+
+test("X1 a secret in a note is hidden", () => {
+  const r = redact(withNote("failed: https://db.example.net:8443 refused"), ["db.example.net"]);
+  assert.equal(noteOf(r), "failed: https://[hidden]:8443 refused");
+});
+
+test("X2 a secret in every free-text field is hidden", () => {
+  const r = redact(report({
+    shots: [{ name: "leak", path: "/lab?host=s3cr3t", why: "why s3cr3t", results: [{ scheme: "light", status: "error", note: "note s3cr3t" }] }],
+    notShot: [{ what: "what s3cr3t", reason: "reason s3cr3t" }],
+    refused: [{ what: "/x?h=s3cr3t", reason: "refused s3cr3t" }],
+  }), ["s3cr3t"]);
+  assert.equal(r.shots[0].path, "/lab?host=[hidden]");
+  assert.equal(r.shots[0].why, "why [hidden]");
+  assert.equal(noteOf(r), "note [hidden]");
+  assert.deepEqual(r.notShot, [{ what: "what [hidden]", reason: "reason [hidden]" }]);
+  assert.deepEqual(r.refused, [{ what: "/x?h=[hidden]", reason: "refused [hidden]" }]);
+});
+
+test("X3 every occurrence of a secret is hidden", () => {
+  assert.equal(noteOf(redact(withNote("pw=hunter2; again hunter2"), ["hunter2"])), "pw=[hidden]; again [hidden]");
+});
+
+test("X4 an empty secret is ignored, the others still hidden", () => {
+  assert.equal(noteOf(redact(withNote("nothing here"), [""])), "nothing here");
+  assert.equal(noteOf(redact(withNote("user pw end"), ["", "pw"])), "user [hidden] end");
+});
+
+test("X5 the longest secret is hidden first", () => {
+  assert.equal(noteOf(redact(withNote("abc-host"), ["abc", "abc-host"])), "[hidden]");
+});
+
+test("X6 a secret is taken literally, not as a pattern", () => {
+  assert.equal(noteOf(redact(withNote("x p.a+ss( y pXa+ss("), ["p.a+ss("])), "x [hidden] y pXa+ss(");
+});
+
+test("X7 commits, names, schemes, statuses and counts are kept, and the input is not mutated", () => {
+  // the secret is also in a commit id and a shot name, which are not free text
+  const input = report({
+    shots: [
+      { name: "abcdef-shot", path: "/lab?k=abcdef", why: "why abcdef", results: [
+        { scheme: "light", status: "diff", changed: 12, total: 900, note: "note abcdef" },
+        { scheme: "dark", status: "error", note: "abcdef down" },
+      ] },
+      shot("other", { scheme: "dark", status: "noise", changed: 2, total: 100 }, { scheme: "light", status: "same" }),
+    ],
+    notShot: [{ what: "nokind", reason: "no gallery example" }],
+  });
+  const before = structuredClone(input);
+  const r = redact(input, ["abcdef"]);
+  assert.deepEqual(input, before);
+  assert.equal(r.before, BEFORE);
+  assert.equal(r.after, AFTER);
+  const shape = (x: Report) => x.shots.map((s) => ({ name: s.name, results: s.results.map(({ scheme, status, changed, total }) => ({ scheme, status, changed, total })) }));
+  assert.deepEqual(shape(r), shape(before));
+  assert.equal(r.shots[0].results[0].note, "note [hidden]");
+});
+
+// ── commentBody: links in untrusted text ─────────────────────────────────────
+
+const LINK_NOTE = "see https://example.com/x and http://a.b";
+const changedWithNote = (note: string) => report({ shots: [shot("toolbar", { scheme: "light", status: "diff", changed: 120, total: 9000, note })] });
+
+test("K15 a URL in a changed result's note does not become a link", () => {
+  const b = body(changedWithNote(LINK_NOTE));
+  assert.ok(!b.includes("https://example.com"), b);
+  assert.ok(!b.includes("http://a.b"), b);
+  assert.ok(b.includes("example.com/x"), b);
+});
+
+test("K16 a www. address in a reason does not become a link, in any case", () => {
+  const b = body(report({ notShot: [{ what: "nokind", reason: "go to www.example.com or WWW.Other.org" }] }));
+  assert.ok(!b.toLowerCase().includes("www.example.com"), b);
+  assert.ok(!b.toLowerCase().includes("www.other.org"), b);
+  assert.ok(b.includes("example.com"), b);
+});
+
+test("K17 the comment's own links, the run and the images, are kept as given", () => {
+  const runUrl = "https://github.com/o/r/actions/runs/1";
+  const imageBase = "https://raw.githubusercontent.com/o/r/b";
+  const b = commentBody(changedWithNote(LINK_NOTE), { imageBase, runUrl });
+  assert.ok(b.includes(runUrl), b);
+  for (const dir of ["before", "after", "diff"]) assert.ok(b.includes(`${imageBase}/${dir}/toolbar-light.png`), dir);
 });

@@ -4,12 +4,14 @@
 // rule's table of cases before the code; each test is named after its row.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   declaredShots,
   routeOfPage,
   importsOf,
   resolveImport,
   affectedBy,
+  withImported,
   pickShots,
   studiesNamed,
   shotRefusal,
@@ -195,6 +197,27 @@ test("I7 CSS @import, plain, url() and a package", () => {
 test("I8 a quoted path in a comment is not an import", () => {
   assert.ok(!importsOf(`// see "./nope"\nexport const x = 1;\n`).includes("./nope"));
 });
+test("I9 a /* inside a line comment starts no block comment", () => {
+  includesAll(importsOf(`// reads docs/*.json\nimport a from "./a";\n/** doc */\nimport b from "./b";\n`), ["./a", "./b"]);
+});
+test("I10 a /* and a */ inside strings start and end nothing", () => {
+  includesAll(importsOf(`const g = "lib/*";\nconst m = import("./c");\nconst h = "*/";\n`), ["./c"]);
+});
+test("I11 a // inside a string ends nothing", () => {
+  includesAll(importsOf(`const s = 'a//b'; const m = import("./e");\n`), ["./e"]);
+});
+test("I12 an import with an attribute", () => {
+  includesAll(importsOf(`import j from "./j.json" with { type: "json" };\n`), ["./j.json"]);
+});
+test("I13 an import inside a block comment or a template literal is not an import", () => {
+  const got = importsOf(`/* import x from "./nope" */\nconst t = \`import("./nope2")\`;\nexport const y = 1;\n`);
+  assert.ok(!got.includes("./nope"), JSON.stringify(got));
+  assert.ok(!got.includes("./nope2"), JSON.stringify(got));
+});
+test("I14 the verification page's imports, its JSON ones included", () => {
+  const src = readFileSync(new URL("../app/verification/page.tsx", import.meta.url), "utf8");
+  includesAll(importsOf(src), ["../../lib/verification.ts", "../../docs/verification/portal-parity.json"]);
+});
 
 // ── resolveImport ─────────────────────────────────────────────────────────────
 
@@ -304,6 +327,72 @@ test("A11 a changed file in a kind's folder affects that kind though nothing imp
 test("A12 an @/ import is followed", () => {
   const files = { [at("app/x", "page.tsx")]: `import { y } from "@/lib/y";\n`, [at("lib", "y.ts")]: STUB };
   assert.deepEqual(affectedBy([at("lib", "y.ts")], files).routes, ["/x"]);
+});
+
+// ── withImported ──────────────────────────────────────────────────────────────
+
+// a fake repo outside `files`: read gives a file's text, or null when it is not there; every call is recorded
+const repo = (texts: Record<string, string>) => {
+  const calls: string[] = [];
+  const read = (p: string) => { calls.push(p); return Object.prototype.hasOwnProperty.call(texts, p) ? texts[p] : null; };
+  return { calls, read };
+};
+
+test("W1 a JSON file a page imports is added, and changing it affects the page", () => {
+  const files = { [at("app/v", "page.tsx")]: `import a from "../../docs/a.json" with { type: "json" };\n` };
+  const result = withImported(files, repo({ [at("docs", "a.json")]: "{}" }).read);
+  assert.ok(at("docs", "a.json") in result, JSON.stringify(Object.keys(result)));
+  assert.deepEqual(affectedBy([at("docs", "a.json")], result).routes, ["/v"]);
+});
+
+test("W2 code files outside the sources are followed through their own imports", () => {
+  const files = {
+    [at("app/p", "page.tsx")]: `import { a } from "../../lib/a";\n`,
+    [at("lib", "a.ts")]: `import { t } from "../mcp/t.ts";\nexport const a = t;\n`,
+  };
+  const result = withImported(files, repo({
+    [at("mcp", "t.ts")]: `import { x } from "../packages/q/x.ts";\nexport const t = x;\n`,
+    [at("packages/q", "x.ts")]: STUB,
+  }).read);
+  assert.ok(at("mcp", "t.ts") in result, JSON.stringify(Object.keys(result)));
+  assert.ok(at("packages/q", "x.ts") in result, JSON.stringify(Object.keys(result)));
+  assert.deepEqual(affectedBy([at("packages/q", "x.ts")], result).routes, ["/p"]);
+});
+
+test("W3 an import of a file that is not there is not added, and does not throw", () => {
+  const files = { [at("app/v", "page.tsx")]: `import { m } from "./missing";\n` };
+  const result = withImported(files, repo({}).read);
+  assert.deepEqual(Object.keys(result).sort(), Object.keys(files).sort());
+});
+
+test("W4 a package is never read", () => {
+  const files = { [at("app/v", "page.tsx")]: `import React from "react";\nimport x from "@cbiolab/importer";\n` };
+  const r = repo({});
+  withImported(files, r.read);
+  const bad = r.calls.filter((p) => p.startsWith("react") || p.startsWith("@cbiolab"));
+  assert.deepEqual(bad, []);
+});
+
+test("W5 every input entry is kept with its text, and the input is not mutated", () => {
+  const files = {
+    [at("app/v", "page.tsx")]: `import a from "../../docs/a.json" with { type: "json" };\nimport { b } from "../../lib/b";\n`,
+    [at("lib", "b.ts")]: STUB,
+    "app/globals.css": "body { margin: 0; }\n",
+  };
+  const before = structuredClone(files);
+  const result = withImported(files, repo({ [at("docs", "a.json")]: "{}" }).read);
+  for (const [p, src] of Object.entries(before)) assert.equal(result[p], src, p);
+  assert.deepEqual(files, before);
+});
+
+test("W6 an import cycle outside the sources is followed once, both files added", () => {
+  const files = { [at("lib", "s.ts")]: `import { a } from "../x/a";\n` };
+  const result = withImported(files, repo({
+    [at("x", "a.ts")]: `import { b } from "./b";\nexport const a = 1;\n`,
+    [at("x", "b.ts")]: `import { a } from "./a";\nexport const b = 1;\n`,
+  }).read);
+  assert.ok(at("x", "a.ts") in result, JSON.stringify(Object.keys(result)));
+  assert.ok(at("x", "b.ts") in result, JSON.stringify(Object.keys(result)));
 });
 
 // ── pickShots ─────────────────────────────────────────────────────────────────

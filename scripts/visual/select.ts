@@ -5,6 +5,7 @@
 // What a PR may screenshot is public: its images go to a branch and an artifact of a public
 // repository. So a shot that names a study cbioportal.org does not list as public is refused here,
 // before any page is opened (shotRefusal), whoever asked for it.
+import ts from "typescript";
 import { readUrlJson } from "../../lib/url-json.ts";
 
 /** most shots a PR's description may list; more are refused, with the limit named */
@@ -97,20 +98,18 @@ export function routeOfPage(file: string): string | null {
   return "/" + parts.filter((p) => !/^\(.*\)$/.test(p)).join("/");
 }
 
-/** the module specifiers a source names, in order, once each */
+/**
+ * The module specifiers a source names, in order, once each. JavaScript and TypeScript are read by
+ * TypeScript's own scanner, which knows comments, strings, template literals and regular
+ * expressions: a `/*` inside a line comment or a string starts nothing (a hand-written stripper read
+ * one in app/verification/page.tsx's first comment and lost every import of the page). CSS's
+ * `@import url("…")`, which is not JavaScript, is read from the source with its comments blanked.
+ */
 export function importsOf(source: string): string[] {
-  // comments out first, so a specifier only mentioned there is not read as an import
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  const hits = ts.preProcessFile(source, true, true).importedFiles.map((f) => ({ at: f.pos, spec: f.fileName }));
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, (c) => " ".repeat(c.length));
+  for (const m of css.matchAll(/@import\s+(?:url\(\s*)?["']([^"']+)["']/g)) hits.push({ at: m.index, spec: m[1] });
   const found: string[] = [];
-  const res = [
-    /\bimport\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?["']([^"']+)["']/g,
-    /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+["']([^"']+)["']/g,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /@import\s+(?:url\(\s*)?["']([^"']+)["']/g,
-  ];
-  const hits: { at: number; spec: string }[] = [];
-  for (const re of res) for (const m of code.matchAll(re)) hits.push({ at: m.index ?? 0, spec: m[1] });
   for (const h of hits.sort((a, b) => a.at - b.at)) if (!found.includes(h.spec)) found.push(h.spec);
   return found;
 }
@@ -138,12 +137,39 @@ export function resolveImport(from: string, spec: string, exists: (path: string)
   return null;
 }
 
+const CODE = /\.(?:[cm]?[jt]sx?|css)$/;
+
+/**
+ * `files` and every repo file their imports reach outside them, followed through: the data a page
+ * imports from docs/ or test/, or code in mcp/ or packages/ that lib imports. `read` gives a file's
+ * text, or null when it is not there; only code is read for its own imports.
+ */
+export function withImported(files: Record<string, string>, read: (path: string) => string | null): Record<string, string> {
+  const out: Record<string, string> = { ...files };
+  const has = (p: string) => Object.prototype.hasOwnProperty.call(out, p);
+  const seen = new Map<string, string | null>();
+  const text = (p: string) => { if (!seen.has(p)) seen.set(p, read(p)); return seen.get(p)!; };
+  const exists = (p: string) => has(p) || text(p) !== null;
+  const queue = Object.keys(files);
+  for (let i = 0; i < queue.length; i++) {
+    const file = queue[i];
+    if (!CODE.test(file)) continue;
+    for (const spec of importsOf(out[file])) {
+      const p = resolveImport(file, spec, exists);
+      if (p === null || has(p)) continue;
+      out[p] = text(p) ?? "";
+      queue.push(p);
+    }
+  }
+  return out;
+}
+
 /** the routes and view kinds whose files reach a changed file through their imports */
 export function affectedBy(changed: string[], files: Record<string, string>): { routes: string[]; kinds: string[] } {
   const exists = (p: string) => Object.prototype.hasOwnProperty.call(files, p);
   const deps = new Map<string, string[]>();
   for (const [file, src] of Object.entries(files)) {
-    deps.set(file, importsOf(src).map((s) => resolveImport(file, s, exists)).filter((p): p is string => p !== null));
+    if (CODE.test(file)) deps.set(file, importsOf(src).map((s) => resolveImport(file, s, exists)).filter((p): p is string => p !== null));
   }
   const memo = new Map<string, Set<string>>();
   /** every file `root` reaches, itself included (iterative, so a cycle ends) */

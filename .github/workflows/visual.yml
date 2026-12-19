@@ -19,8 +19,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
+# A workflow's group applies before its job's `if`, so an edit that leaves the description as it was
+# (a new title, a new base) gets a group of its own: it would otherwise cancel the run of the latest
+# push, then skip its own job, and the push would get no screenshots.
 concurrency:
-  group: visual-${{ github.event.pull_request.number }}
+  group: visual-${{ github.event.pull_request.number }}${{ (github.event.action == 'edited' && github.event.changes.body == null) && format('-unchanged-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:

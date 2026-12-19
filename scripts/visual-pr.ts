@@ -16,13 +16,13 @@
 // warehouse's name appears is not kept. It runs the pull request's own code, so these checks guard
 // against mistakes; they are not a sandbox.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { EXAMPLE_SHOTS, PAGES, type Shot } from "./visual/shots.ts";
 import { SCHEMES, compare, isNoise, pool, take, type Scheme } from "./visual/shoot.ts";
-import { affectedBy, declaredShots, pickShots, resolveStoredLink, shotRefusal, type Planned } from "./visual/select.ts";
-import type { Report, ReportShot, Result } from "./visual/comment.ts";
+import { affectedBy, declaredShots, pickShots, resolveStoredLink, shotRefusal, withImported, type Planned } from "./visual/select.ts";
+import { redact, type Report, type ReportShot, type Result } from "./visual/comment.ts";
 
 const require = createRequire(import.meta.url);
 const { launch } = require("../e2e-browser.cjs");
@@ -39,7 +39,7 @@ const FIXTURE_STUDIES = ["cbiolab_peer_fixture"];
 
 interface Plan { shots: Planned[]; notShot: { what: string; reason: string }[]; refused: { what: string; reason: string }[] }
 
-/** app/ and lib/ sources, for the import graph */
+/** app/ and lib/ sources, and every file they import from elsewhere in the repo, for the import graph */
 function sources(): Record<string, string> {
   const out: Record<string, string> = {};
   const walk = (dir: string) => {
@@ -51,7 +51,10 @@ function sources(): Record<string, string> {
   };
   walk("app");
   walk("lib");
-  return out;
+  return withImported(out, (p) => {
+    const file = join(ROOT, p);
+    return existsSync(file) && statSync(file).isFile() ? readFileSync(file, "utf8") : null;
+  });
 }
 
 function changedFiles(): string[] {
@@ -100,9 +103,11 @@ function secrets(): string[] {
 async function render(out: string, p: Plan) {
   const refused = [...p.refused];
   const notShot = [...p.notShot];
+  const hidden = secrets();
+  // the comment publishes every note, a page's own errors among them: no secret goes into the report
   const write = (shots: ReportShot[]) => {
     const report: Report = { before: arg("before-sha") || "0".repeat(40), after: arg("after-sha") || "0".repeat(40), shots, notShot, refused };
-    writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
+    writeFileSync(join(out, "report.json"), JSON.stringify(redact(report, hidden), null, 2));
   };
   // nothing to take: no server is asked anything (CI starts none)
   if (!p.shots.length) { write([]); console.log("no shots planned — " + join(out, "report.json")); return; }
@@ -141,7 +146,6 @@ async function render(out: string, p: Plan) {
   }
 
   for (const d of ["before", "after", "diff"]) { rmSync(join(out, d), { recursive: true, force: true }); mkdirSync(join(out, d), { recursive: true }); }
-  const hidden = secrets();
   const results = new Map<string, Result[]>();
   const browser = await launch();
   const jobs = shots.flatMap((s) => SCHEMES.map((scheme) => ({ s, scheme })));
