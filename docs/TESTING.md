@@ -290,6 +290,16 @@ stale file), and merges the jobs' folders into the `verification-report` artifac
 check strips `RECORD`/`REPORT_DIR` from its guard runs, so a run against a planted bug never writes
 a report.
 
+**A Vercel preview is built only for a pull request labelled `preview-deployment`**
+(`.github/workflows/preview.yml`). Adding the label deploys the head commit to Vercel's Preview
+environment, and each push while the label stays deploys again; a pull request without it gets
+none, since `vercel.json` turns Vercel's own Git deployments off for every branch but `master`.
+When a preview is ready, one comment on the pull request (updated, never repeated) links to it and,
+when the body has a `## Preview` section naming a path in inline code (`` `/lab?tab=explore&study=…` ``),
+straight to that page (`scripts/preview-comment.ts`). The gate never needs a preview: it builds and
+serves its own. A pull request from a fork gets no preview, and its run says why: GitHub gives it no
+secrets, and a label should not hand the Vercel token to a fork's code.
+
 ## The verification report (`/verification`)
 
 `npm run verify` runs every stage (unit tests, `check:methods`, then the three below with

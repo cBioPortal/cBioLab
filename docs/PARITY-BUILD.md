@@ -81,7 +81,8 @@ does, the PR says so and cites the ID.
   Edit an existing area file only to move a bug whose code your change moved. Never
   `scripts/check-mutants.ts`.
 - **Rebase on `origin/master`** right before pushing. Then
-  `git push -u origin <branch>` and `gh pr create --base master`.
+  `git push -u origin <branch>` and `gh pr create --base master` (with `--label preview-deployment`
+  for a PR a reviewer should open; see below).
 - **PR body sections:**
   - Summary;
   - spec IDs covered, and IDs deliberately left out with why;
@@ -89,7 +90,11 @@ does, the PR says so and cites the ID.
   - Not done / follow-ups;
   - `## Tracker`: the PORTAL-PARITY items to tick and sub-items to add, and the changed scorecard
     rows in full;
-  - a `## Preview` line with the page path a reviewer should open.
+  - a `## Preview` section with the page path a reviewer should open, in inline code
+    (`` `/lab?tab=explore&study=…` ``), then what to do there.
+- **Label the PR `preview-deployment`** when it has a `## Preview` section
+  (`gh pr create --base master --label preview-deployment`). Only a labelled PR gets a Vercel preview;
+  once it is ready, a comment on the PR links straight to that page (`docs/TESTING.md`, "The gate and CI").
 - **Don't merge,** and don't mention anyone with a bare `@`.
 - **Report back:** the PR URL, what you verified (with numbers), what's incomplete or uncertain, and
   anything you expect CI to fail on.
